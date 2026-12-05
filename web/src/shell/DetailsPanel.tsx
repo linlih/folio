@@ -2,6 +2,7 @@ import { ChevronRight, PanelRightClose } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { docs } from "../app";
+import { formatReadingTime } from "../card/CardStats";
 import { Backlinks } from "../card/Backlinks";
 import { TocList } from "../card/Toc";
 import { bodyFacts, readCardTopics, readMeta, type BodyFacts } from "../docs/card";
@@ -109,6 +110,8 @@ function CardDetails({ cardId }: { cardId: string }) {
           )}
           <dt>{t("panel.words")}</dt>
           <dd>{facts.words.toLocaleString(i18n.language)}</dd>
+          <dt>{t("panel.readingTime")}</dt>
+          <dd>{formatReadingTime(t, facts.words)}</dd>
           {topics.length > 0 && (
             <>
               <dt>{t("panel.topics")}</dt>

@@ -33,7 +33,7 @@ export function selectedItems(state: EditorState): Item[] {
 }
 
 /** Selected items whose parent is not selected: what block operations move. */
-function topLevel(items: Item[]): Item[] {
+export function topLevel(items: Item[]): Item[] {
   const out: Item[] = [];
   for (const item of items) {
     if (!out.some((p) => item.pos > p.pos && item.pos < p.pos + p.node.nodeSize)) out.push(item);

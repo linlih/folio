@@ -324,18 +324,26 @@ function inlineParts(inline: LoroMovableList): DayPart[] {
   return parts;
 }
 
-/** What the details panel shows about a card body: its headings (the
- *  outline), #tags, and how much is written. */
+/** What the details panel and card stats show about a card body: its
+ *  headings (the outline), #tags, word/character counts, and structure. */
 export interface BodyFacts {
   headings: { bid: string; level: number; text: string }[];
   tags: string[];
   /** Chinese characters plus other words (docs/words.ts). */
   words: number;
+  /** Non-whitespace characters in the body. */
+  chars: number;
+  tasksDone: number;
+  tasksTotal: number;
+  /** Distinct cards linked from the body. */
+  links: number;
+  files: number;
 }
 
 export function bodyFacts(doc: LoroDoc): BodyFacts {
-  const facts: BodyFacts = { headings: [], tags: [], words: 0 };
+  const facts: BodyFacts = { headings: [], tags: [], words: 0, chars: 0, tasksDone: 0, tasksTotal: 0, links: 0, files: 0 };
   const tags = new Map<string, string>();
+  const links = new Set<string>();
   const textOf = (n: Exclude<Json, string>) => {
     let s = "";
     for (const c of (n.children ?? []) as Json[]) {
@@ -344,6 +352,9 @@ export function bodyFacts(doc: LoroDoc): BodyFacts {
         if (c.nodeName === "tag") {
           const name = String(c.attributes?.name ?? "");
           if (name && !tags.has(name.toLowerCase())) tags.set(name.toLowerCase(), name);
+        } else if (c.nodeName === "cardLink") {
+          const id = String(c.attributes?.cardId ?? "");
+          if (id) links.add(id);
         }
         s += inlineText(c) ?? "";
       }
@@ -357,13 +368,23 @@ export function bodyFacts(doc: LoroDoc): BodyFacts {
       if (child.nodeName === "paragraph" || child.nodeName === "heading" || child.nodeName === "codeBlock") {
         const text = textOf(child);
         facts.words += countWords(text);
+        for (const ch of text) if (!/\s/.test(ch)) facts.chars++;
         const bid = String(child.attributes?.bid ?? "");
         if (child.nodeName === "heading" && bid && text.trim()) facts.headings.push({ bid, level: Number(child.attributes?.level ?? 1), text: text.trim() });
-      } else walk(child);
+      } else {
+        if (child.nodeName === "taskItem") {
+          facts.tasksTotal++;
+          if (child.attributes?.checked === true || child.attributes?.status === "done") facts.tasksDone++;
+        } else if (child.nodeName === "image" || child.nodeName === "file") {
+          facts.files++;
+        }
+        walk(child);
+      }
     }
   };
   walk(bodyJson(doc));
   facts.tags = [...tags.values()];
+  facts.links = links.size;
   return facts;
 }
 

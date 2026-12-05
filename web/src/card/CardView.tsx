@@ -10,13 +10,14 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Extension, type Editor } from "@tiptap/core";
 import { docs } from "../app";
-import { bodyFacts, readMeta, setTitle } from "../docs/card";
+import { bodyFacts, readMeta, setTitle, type BodyFacts } from "../docs/card";
 import type { DocHandle } from "../docs/hub";
 import { CardEditor, focusEditor } from "../editor/CardEditor";
 import { extractExtension } from "../editor/extract";
 import { belowText, continueAtEnd, firstTextblock } from "../editor/outliner/feel";
 import { focusedPane, useShell } from "../shell/tabs";
 import { Backlinks } from "./Backlinks";
+import { CardStatsPill, CardStatsSheet, formatReadingTime, useSelectionStats } from "./CardStats";
 import { copyMarkdown, exportCardMarkdown } from "./markdown";
 import { downloadCardFiles } from "../editor/assets";
 import { backend } from "../platform";
@@ -61,19 +62,33 @@ function titleEdge(toTitle: () => void) {
 
 /** The card's actions, behind "⋯" at the end of the title line (also in
  *  the card tab's right-click menu). */
-function CardMenu({ cardId, title, onToc }: { cardId: string; title: string; onToc?: () => void }) {
-  const { t } = useTranslation();
+function CardMenu({
+  cardId,
+  title,
+  onToc,
+  facts,
+  onStats,
+}: {
+  cardId: string;
+  title: string;
+  onToc?: () => void;
+  facts: BodyFacts | null;
+  onStats?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
   const pinned = usePins((s) => isPinned(s.cards, cardId));
   const template = useTemplates((s) => isTemplate(s.ids, cardId));
+  const isPhone = usePhone();
   // Phones download files when they are looked at; this takes a card's
   // all along before going offline (design/attachments.md §5.4).
-  const phone = usePhone() && backend.kind === "tauri";
+  const phone = isPhone && backend.kind === "tauri";
   const trigger = useRef<HTMLButtonElement>(null);
   const downloadAll = async () => {
     const h = await docs().open(cardId);
     const n = await downloadCardFiles(JSON.stringify(h.doc.toJSON()));
     useShell.getState().setNotice(n ? t("assets.downloading", { count: n }) : t("assets.allHere"));
   };
+  const wordsLabel = facts ? t("card.words", { count: facts.words, formatted: facts.words.toLocaleString(i18n.language) }) : "";
   return (
     <Menu.Root>
       <Menu.Trigger ref={trigger} className="icon-button card-menu" aria-label={t("card.menu")} title={t("card.menu")}>
@@ -122,6 +137,21 @@ function CardMenu({ cardId, title, onToc }: { cardId: string; title: string; onT
                 </Menu.Item>
               </>
             )}
+            {facts && (
+              <>
+                <Menu.Separator className="popup-separator" />
+                {isPhone && onStats ? (
+                  <Menu.Item className="popup-item card-menu-stats" onClick={onStats}>
+                    <span>{t("card.stats")}</span>
+                    <span className="card-menu-stats-val">{wordsLabel}</span>
+                  </Menu.Item>
+                ) : (
+                  <div className="popup-label card-menu-summary">
+                    {wordsLabel} · {formatReadingTime(t, facts.words)}
+                  </div>
+                )}
+              </>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -129,14 +159,14 @@ function CardMenu({ cardId, title, onToc }: { cardId: string; title: string; onT
   );
 }
 
-/** On a phone, the card's headings for its table of contents (the ⋯ menu
- *  offers it from two on), kept current once edits settle. */
-function usePhoneHeadings(handle: DocHandle | null): Heading[] {
-  const [headings, setHeadings] = useState<Heading[]>([]);
+/** The card's body facts (headings for TOC and word/structure counts), kept
+ *  current once edits settle. */
+function useCardFacts(handle: DocHandle | null): BodyFacts | null {
+  const [facts, setFacts] = useState<BodyFacts | null>(null);
   useEffect(() => {
-    if (!handle) return setHeadings([]);
+    if (!handle) return setFacts(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => setHeadings(bodyFacts(handle.doc).headings);
+    const read = () => setFacts(bodyFacts(handle.doc));
     read();
     const unsubscribe = handle.doc.subscribe(() => {
       clearTimeout(timer);
@@ -147,7 +177,7 @@ function usePhoneHeadings(handle: DocHandle | null): Heading[] {
       unsubscribe();
     };
   }, [handle]);
-  return headings;
+  return facts;
 }
 
 /** A card in its own tab: title, then the body. */
@@ -157,14 +187,19 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
   const inPanel = useShell((s) => s.panelOpen && s.focused === pane && focusedPane(s).active === `card:${cardId}`);
   const [handle, setHandle] = useState<DocHandle | null>(null);
   const [title, setTitleState] = useState("");
+  const [createdAt, setCreatedAt] = useState<number | null>(null);
   /** In the trash (here, or moved there on another device while open). */
   const [trashed, setTrashed] = useState(false);
   const editor = useRef<Editor | null>(null);
+  const [editorInst, setEditorInst] = useState<Editor | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView | null>(null);
   const phone = usePhone();
-  const headings = usePhoneHeadings(phone ? handle : null);
+  const facts = useCardFacts(handle);
+  const headings: Heading[] = facts?.headings ?? [];
+  const selection = useSelectionStats(phone ? null : editorInst);
+  const [statsOpen, setStatsOpen] = useState(false);
   const tocKey = tocSlot(pane, cardId);
   const tocOpen = useTocSheetOpen(tocKey);
   const tocOffered = headings.length >= 2;
@@ -194,13 +229,16 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
     hub.open(cardId).then((h) => {
       if (cancelled) return;
       setHandle(h);
-      setTitleState(readMeta(h.doc).title);
-      setTrashed(readMeta(h.doc).deletedAt !== null);
+      const initial = readMeta(h.doc);
+      setTitleState(initial.title);
+      setCreatedAt(initial.createdAt);
+      setTrashed(initial.deletedAt !== null);
       // The title edited elsewhere: the same card in the other pane, or
       // another device.
       unsubscribe = h.doc.subscribe(() => {
         const meta = readMeta(h.doc);
         setTitleState((prev) => (prev === meta.title ? prev : meta.title));
+        setCreatedAt((prev) => (prev === meta.createdAt ? prev : meta.createdAt));
         setTrashed(meta.deletedAt !== null);
       });
     }, () => {});
@@ -290,7 +328,13 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
             autoFocus={!title}
             spellCheck={false}
           />
-          <CardMenu cardId={cardId} title={title} onToc={tocOffered ? () => setTocSheet(tocKey) : undefined} />
+          <CardMenu
+            cardId={cardId}
+            title={title}
+            onToc={tocOffered ? () => setTocSheet(tocKey) : undefined}
+            facts={facts}
+            onStats={() => setStatsOpen(true)}
+          />
         </div>
       )}
       {handle && <TitleChange cardId={cardId} />}
@@ -305,6 +349,7 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
           extensions={(h) => [extractExtension(h), titleEdge(toTitle)]}
           onReady={(e) => {
             editor.current = e;
+            setEditorInst(e);
             setView(e.view);
             const at = takePending(pane, cardId);
             if (at) setTimeout(() => revealIn(e.view, at), 50);
@@ -313,7 +358,9 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
       </div>
       {/* Shown in the details panel instead while it is about this card. */}
       {!inPanel && <Backlinks cardId={cardId} active={active} />}
+      {!phone && handle && facts && <CardStatsPill facts={facts} selection={selection} createdAt={createdAt} />}
       {tocOpen && <TocSheet cardId={cardId} title={title} pane={pane} headings={headings} onClose={() => setTocSheet(null)} />}
+      {phone && statsOpen && facts && <CardStatsSheet facts={facts} createdAt={createdAt} onClose={() => setStatsOpen(false)} />}
     </div>
   );
 }

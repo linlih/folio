@@ -6,6 +6,8 @@ import { usePhone } from "../shell/phone";
 import { ArrowUp, ChevronDown, MoreHorizontal, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyMarkdown, exportCardMarkdown } from "../card/markdown";
+import { editorWords, formatReadingTime } from "../card/CardStats";
+import { countWords } from "../docs/words";
 import { useTranslation } from "react-i18next";
 import { addDays, journalId, localDate } from "../docs/ids";
 import type { Editor } from "@tiptap/core";
@@ -296,7 +298,14 @@ export function JournalView() {
                 heading(date)
               )}
               {date === today && <span className="journal-today">{t("journal.today")}</span>}
-              <DayMenu date={date} title={heading(date)} />
+              <DayMenu
+                date={date}
+                title={heading(date)}
+                getWords={() => {
+                  const ed = editors.current.get(date);
+                  return ed && !ed.isDestroyed && ed.isEditable ? editorWords(ed) : countWords(text?.text ?? "");
+                }}
+              />
             </h2>
             <JournalHabits date={date} today={today} />
             {live ? (
@@ -335,11 +344,12 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 const dayHasLines = (day?: JournalDay) => !!(day?.lines?.length || day?.text?.trim());
 
 /** A day's actions, behind "⋯" on its date (shown on hover). */
-function DayMenu({ date, title }: { date: string; title: string }) {
-  const { t } = useTranslation();
+function DayMenu({ date, title, getWords }: { date: string; title: string; getWords: () => number }) {
+  const { t, i18n } = useTranslation();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [words, setWords] = useState<number | null>(null);
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChange={(open) => setWords(open ? getWords() : null)}>
       <Menu.Trigger ref={trigger} className="icon-button journal-day-menu" aria-label={t("markdown.dayMenu")} title={t("markdown.dayMenu")}>
         <MoreHorizontal size={15} />
       </Menu.Trigger>
@@ -359,6 +369,14 @@ function DayMenu({ date, title }: { date: string; title: string }) {
               >
                 {t("print.export")}
               </Menu.Item>
+            )}
+            {words !== null && (
+              <>
+                <Menu.Separator className="popup-separator" />
+                <div className="popup-label card-menu-summary">
+                  {t("card.words", { count: words, formatted: words.toLocaleString(i18n.language) })} · {formatReadingTime(t, words)}
+                </div>
+              </>
             )}
           </Menu.Popup>
         </Menu.Positioner>

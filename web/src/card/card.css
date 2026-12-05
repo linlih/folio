@@ -1,4 +1,4 @@
-.card-page { position: relative; }
+.card-page { position: relative; min-height: 100%; display: flex; flex-direction: column; }
 .card-page-title {
   display: block;
   width: 100%;
@@ -117,3 +117,61 @@
 .card-trashed { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 8px 10px 8px 12px; border-radius: var(--radius); background: color-mix(in srgb, #b5523f 9%, transparent); color: #9a4434; font-size: 13.5px; }
 .card-trashed span { flex: 1; min-width: 0; }
 .card-trashed .button { flex: none; }
+
+/* Single-card word count pill and stats popover/sheet (CardStats.tsx). */
+.card-stats-dock {
+  margin-top: auto;
+  margin-bottom: -64px;
+  position: sticky;
+  bottom: 14px;
+  z-index: 4;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.main:has(> .web-mode) .pane:last-of-type .card-stats-dock { bottom: 32px; margin-bottom: -48px; }
+.card-stats-pill {
+  pointer-events: auto;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--muted);
+  font: 12px/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+  transition: opacity 0.14s, color 0.14s, background-color 0.14s, border-color 0.14s;
+}
+.card-stats-pill:hover,
+.card-stats-pill:focus-visible,
+.card-stats-pill[data-popup-open],
+.card-stats-pill.has-selection {
+  opacity: 1;
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--popup);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.06);
+}
+.card-stats-pill.has-selection { color: var(--accent); }
+.card-stats-popup { min-width: 228px; padding: 10px 12px; }
+.card-stats-title { margin-bottom: 8px; font: 600 12.5px var(--font-ui); color: var(--text); }
+.card-stats-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 16px;
+  margin: 0;
+  font: 13px/1.45 var(--font-ui);
+}
+.card-stats-grid dt { color: var(--muted); }
+.card-stats-grid dd { margin: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.card-menu-stats { justify-content: space-between; }
+.card-menu-stats-val { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.card-menu-summary { font-variant-numeric: tabular-nums; }
+.card-stats-sheet-body { padding: 4px 12px 12px; }
+.card-stats-sheet-body .card-stats-grid { font-size: 14.5px; gap: 10px 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .card-stats-pill { transition: none; }
+}
