@@ -2,6 +2,7 @@
 // several blocks becomes several blocks after the current one, keeping list
 // nesting; Markdown text is parsed; one line goes into the current block.
 
+import { parseInlineMarkdown } from "../markdown";
 import { inTable } from "../table";
 import { Extension } from "@tiptap/core";
 import { Fragment, Node as PMNode, Slice, type Schema } from "@tiptap/pm/model";
@@ -25,15 +26,15 @@ function currentBlockId(state: import("@tiptap/pm/state").EditorState): string |
 
 /** Markdown that describes blocks: list markers, headings, code fences
  *  (Logseq's `markdown-blocks?`), or several paragraphs. */
-const MD_BLOCKS = /^\s*(?:[-+*]|\d+[.)]|#{1,6})\s+|^\s*```/m;
+const MD_BLOCKS = /^\s*(?:[-+*]|\d+[.)]|#{1,6}|>)\s+|^\s*(?:```|---+$)/m;
 const PARAGRAPHS = /\r?\n\s*\r?\n/;
 
 /** Item nodes from Markdown text. Indentation (tabs, or two spaces per
  *  level) nests list items; blank-line-separated paragraphs and headings are
  *  blocks of their own; fenced code stays together. */
 export function markdownToItems(schema: Schema, text: string): PMNode[] {
-  const { listItem, taskItem, paragraph, heading, codeBlock, bulletList } = schema.nodes;
-  type Draft = { depth: number; line: PMNode; task: null | "todo" | "doing" | "done"; extra: PMNode[]; kids: Draft[] };
+  const { listItem, taskItem, paragraph, heading, codeBlock, bulletList, horizontalRule } = schema.nodes;
+  type Draft = { depth: number; line: PMNode; task: null | "todo" | "doing" | "done"; display: "quote" | null; extra: PMNode[]; kids: Draft[] };
   const roots: Draft[] = [];
   const stack: Draft[] = [];
   const add = (d: Draft) => {
@@ -44,7 +45,7 @@ export function markdownToItems(schema: Schema, text: string): PMNode[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   let paragraphBuffer: string[] = [];
   const flush = () => {
-    if (paragraphBuffer.length) add({ depth: 0, line: paragraph.create(null, inline(schema, paragraphBuffer.join(" "))), task: null, extra: [], kids: [] });
+    if (paragraphBuffer.length) add({ depth: 0, line: paragraph.create(null, inline(schema, paragraphBuffer.join(" "))), task: null, display: null, extra: [], kids: [] });
     paragraphBuffer = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -64,11 +65,17 @@ export function markdownToItems(schema: Schema, text: string): PMNode[] {
       const block = codeBlock.create({ language: lang }, code.length ? schema.text(code.join("\n")) : null);
       const host = stack[stack.length - 1];
       if (host && depth > host.depth) host.extra.push(block);
-      else add({ depth, line: paragraph.create(), task: null, extra: [block], kids: [] });
+      else add({ depth, line: paragraph.create(), task: null, display: null, extra: [block], kids: [] });
       continue;
     }
     const list = body.match(/^(?:[-+*]|\d+[.)])\s+(.*)$/);
     const head = body.match(/^(#{1,6})\s+(.*)$/);
+    const quote = body.match(/^>\s?(.*)$/);
+    if (/^(?:---+|\*\*\*+|___+)$/.test(body) && horizontalRule) {
+      flush();
+      add({ depth, line: paragraph.create(), task: null, display: null, extra: [horizontalRule.create()], kids: [] });
+      continue;
+    }
     if (list) {
       flush();
       let rest = list[1];
@@ -79,11 +86,14 @@ export function markdownToItems(schema: Schema, text: string): PMNode[] {
         rest = task[2];
       }
       const h = rest.match(/^(#{1,6})\s+(.*)$/);
-      const line = h ? heading.create({ level: Math.min(h[1].length, 3) }, inline(schema, h[2])) : paragraph.create(null, inline(schema, rest));
-      add({ depth, line, task: state, extra: [], kids: [] });
+      const line = h ? heading.create({ level: Math.min(h[1].length, 6) }, inline(schema, h[2])) : paragraph.create(null, inline(schema, rest));
+      add({ depth, line, task: state, display: null, extra: [], kids: [] });
     } else if (head) {
       flush();
-      add({ depth: 0, line: heading.create({ level: Math.min(head[1].length, 3) }, inline(schema, head[2])), task: null, extra: [], kids: [] });
+      add({ depth: 0, line: heading.create({ level: Math.min(head[1].length, 6) }, inline(schema, head[2])), task: null, display: null, extra: [], kids: [] });
+    } else if (quote) {
+      flush();
+      add({ depth, line: paragraph.create(null, inline(schema, quote[1])), task: null, display: "quote", extra: [], kids: [] });
     } else if (stack.length && depth > stack[stack.length - 1].depth && paragraphBuffer.length === 0) {
       // An indented line under a list item continues it.
       const host = stack[stack.length - 1];
@@ -96,13 +106,13 @@ export function markdownToItems(schema: Schema, text: string): PMNode[] {
   const build = (d: Draft): PMNode => {
     const content: PMNode[] = [d.line, ...d.extra];
     if (d.kids.length) content.push(bulletList.create(null, d.kids.map(build)));
-    if (d.task) return taskItem.create({ checked: d.task === "done", status: d.task === "doing" ? "doing" : null }, content);
-    return listItem.create(null, content);
+    if (d.task) return taskItem.create({ checked: d.task === "done", status: d.task === "doing" ? "doing" : null, ...(d.display ? { display: d.display } : {}) }, content);
+    return listItem.create(d.display ? { display: d.display } : null, content);
   };
   return roots.map(build);
 }
 
-const inline = (schema: Schema, text: string) => (text ? schema.text(text) : null);
+const inline = (schema: Schema, text: string) => parseInlineMarkdown(schema, text);
 
 /** Item nodes from a pasted slice with block content: lists keep their
  *  items; paragraphs and headings become items; other blocks are kept under

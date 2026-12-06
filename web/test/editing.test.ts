@@ -122,6 +122,23 @@ describe("copy and paste", () => {
     expect(outline(e)).toEqual(["one", "  [ ] two", "    [x] three", "four", "A paragraph still it", "Heading"]);
   });
 
+  it("parses inline Markdown marks, quotes, and rules in markdownToItems", async () => {
+    const e = await journal();
+    const md = "- **AA** AA and *italic* and ~~del~~ and `code` and [site](https://example.com) and $x^2$\n> quoted item\n\n---";
+    const items = markdownToItems(e.schema, md);
+    const list = e.schema.nodes.bulletList.create(null, items);
+    e.commands.setContent(e.schema.nodes.doc.create(null, list).toJSON());
+    const html = e.getHTML();
+    expect(html).toContain("<strong>AA</strong> AA");
+    expect(html).toContain("<em>italic</em>");
+    expect(html).toContain("<s>del</s>");
+    expect(html).toContain("<code>code</code>");
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain('data-latex="x^2"');
+    expect(html).toContain('data-display="quote"');
+    expect(html).toContain("<hr");
+  });
+
   it("pasting several blocks inserts them after the current block", async () => {
     const e = await journal("<ul><li><p>here</p></li><li><p>after</p></li></ul>");
     cursorAfter(e, "here");
