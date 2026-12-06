@@ -1,6 +1,7 @@
 import type { AnyExtension } from "@tiptap/core";
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
-import { Mathematics } from "@tiptap/extension-mathematics";
+import { BlockMath } from "@tiptap/extension-mathematics";
+import { FolioBlockquote, FolioBold, FolioHorizontalRule, FolioInlineMath, FolioItalic, FolioStrike, MarkdownInput } from "./markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { CardImage, FileBlock, FileInput } from "./assets";
 import { BlockId, type RemoteTxPredicate } from "./blockId";
@@ -43,8 +44,16 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
       trailingNode: false,
       // Replaced by the highlighted code block below.
       codeBlock: false,
-      // Autolinking runs on every device; links still work when pasted.
-      link: { autolink: false, openOnClick: false },
+      // Replaced by Folio's boundary-safe Markdown marks, outline quotes/rules,
+      // and markdown-link input rule.
+      bold: false,
+      italic: false,
+      strike: false,
+      blockquote: false,
+      horizontalRule: false,
+      // Autolinking runs on every device; links still work when typed as
+      // `[label](url)` or pasted.
+      link: { autolink: false, openOnClick: false, markdownLinks: true },
       // Replaced below: bullet lists may hold tasks; a block's first line may
       // be a heading (as in Logseq).
       bulletList: false,
@@ -77,7 +86,14 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
     // Tables (table.ts): in a card or under an outline item.
     ...TableNodes,
     TableKeys,
-    Mathematics.configure({ katexOptions: { throwOnError: false } }),
+    FolioBold,
+    FolioItalic,
+    FolioStrike,
+    FolioBlockquote,
+    FolioHorizontalRule,
+    BlockMath.configure({ katexOptions: { throwOnError: false } }),
+    FolioInlineMath.configure({ katexOptions: { throwOnError: false } }),
+    MarkdownInput,
     MathEditing,
     OutlineTasks,
     OutlineGutter,
