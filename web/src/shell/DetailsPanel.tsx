@@ -1,10 +1,9 @@
 import { ChevronRight, PanelRightClose } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { docs } from "../app";
 import { formatReadingTime } from "../card/CardStats";
 import { Backlinks } from "../card/Backlinks";
-import { TocList } from "../card/Toc";
 import { bodyFacts, readCardTopics, readMeta, type BodyFacts } from "../docs/card";
 import { topicPath, useTopics } from "../docs/topics";
 import { keyLabel, PANEL_COMBO, togglePanel } from "./shortcuts";
@@ -80,21 +79,12 @@ function useFacts(cardId: string) {
 function CardDetails({ cardId }: { cardId: string }) {
   const { t, i18n } = useTranslation();
   const facts = useFacts(cardId);
-  const pane = useShell((s) => s.focused);
-  const scroller = useCallback(() => document.querySelector<HTMLElement>(".details-body"), []);
   const allTopics = useTopics((s) => s.topics);
   if (!facts) return null;
   const topics = facts.topics.map((id) => ({ id, name: topicPath(allTopics, id) })).filter((x) => x.name !== null);
   const date = (ms: number) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(ms);
   return (
     <>
-      <Section title={t("panel.outline")}>
-        {facts.headings.length === 0 ? (
-          <p className="details-empty">{t("panel.noHeadings")}</p>
-        ) : (
-          <TocList cardId={cardId} title={facts.title} pane={pane} headings={facts.headings} scroller={scroller} />
-        )}
-      </Section>
       <Section title={t("panel.backlinks")}>
         <div className="details-backlinks">
           <Backlinks cardId={cardId} active />

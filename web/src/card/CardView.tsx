@@ -6,7 +6,7 @@ import { isTemplate, markTemplate, useTemplates } from "./templates";
 import { TopicRow } from "./TopicRow";
 import { ClipSource } from "./ClipSource";
 import { CardFields } from "./CardFields";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Extension, type Editor } from "@tiptap/core";
 import { docs } from "../app";
@@ -23,7 +23,7 @@ import { downloadCardFiles } from "../editor/assets";
 import { backend } from "../platform";
 import { usePhone } from "../shell/phone";
 import { onReveal, revealIn, takePending } from "./reveal";
-import { TocSheet, type Heading } from "./Toc";
+import { CardToc, TocSheet, type Heading } from "./Toc";
 import { offerToc, setTocSheet, tocSlot, useHeadingTracker, useTocSheetOpen } from "./tocState";
 import type { EditorView } from "@tiptap/pm/view";
 import { canExportPdf, exportPdf } from "../print/print";
@@ -200,6 +200,11 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
   const headings: Heading[] = facts?.headings ?? [];
   const selection = useSelectionStats(phone ? null : editorInst);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [tocLayout, setTocLayout] = useState({ dockedInFlow: false, narrowPad: false });
+  const onTocLayout = useCallback((next: { dockedInFlow: boolean; narrowPad: boolean }) => {
+    setTocLayout((prev) => (prev.dockedInFlow === next.dockedInFlow && prev.narrowPad === next.narrowPad ? prev : next));
+  }, []);
+  const showLeftToc = !phone && !!handle && headings.length > 0;
   const tocKey = tocSlot(pane, cardId);
   const tocOpen = useTocSheetOpen(tocKey);
   const tocOffered = headings.length >= 2;
@@ -303,64 +308,69 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
   }
 
   return (
-    <div className="page card-page" ref={root}>
-      {/* Still open, but in the trash: say so, and how to get it back. It
-          is not in the library, search or pinned cards until then. */}
-      {handle && trashed && (
-        <div className="card-trashed" role="status">
-          <Trash2 size={15} />
-          <span>{t("card.inTrash")}</span>
-          <button className="button" onClick={() => void restore()}>
-            {t("trash.restore")}
-          </button>
-        </div>
-      )}
-      {handle && (
-        <div className="card-title-row" data-page-title>
-          <textarea
-            ref={titleRef}
-            className="card-page-title"
-            rows={1}
-            value={title}
-            placeholder={t("card.titlePlaceholder")}
-            onChange={(e) => changeTitle(e.target.value)}
-            onKeyDown={titleKeys}
-            autoFocus={!title}
-            spellCheck={false}
+    <div
+      className={`card-stage${showLeftToc && tocLayout.dockedInFlow ? " toc-docked" : ""}${showLeftToc && tocLayout.narrowPad ? " toc-narrow" : ""}`}
+    >
+      {showLeftToc && <CardToc cardId={cardId} title={title} pane={pane} headings={headings} onLayoutChange={onTocLayout} />}
+      <div className="page card-page" ref={root}>
+        {/* Still open, but in the trash: say so, and how to get it back. It
+            is not in the library, search or pinned cards until then. */}
+        {handle && trashed && (
+          <div className="card-trashed" role="status">
+            <Trash2 size={15} />
+            <span>{t("card.inTrash")}</span>
+            <button className="button" onClick={() => void restore()}>
+              {t("trash.restore")}
+            </button>
+          </div>
+        )}
+        {handle && (
+          <div className="card-title-row" data-page-title>
+            <textarea
+              ref={titleRef}
+              className="card-page-title"
+              rows={1}
+              value={title}
+              placeholder={t("card.titlePlaceholder")}
+              onChange={(e) => changeTitle(e.target.value)}
+              onKeyDown={titleKeys}
+              autoFocus={!title}
+              spellCheck={false}
+            />
+            <CardMenu
+              cardId={cardId}
+              title={title}
+              onToc={tocOffered ? () => setTocSheet(tocKey) : undefined}
+              facts={facts}
+              onStats={() => setStatsOpen(true)}
+            />
+          </div>
+        )}
+        {handle && <TitleChange cardId={cardId} />}
+        {handle && <TopicRow handle={handle} />}
+        {handle && <ClipSource handle={handle} />}
+        {handle && <CardFields handle={handle} />}
+        <div className="card-body-area" onMouseDown={clickBelow}>
+          <CardEditor
+            docId={cardId}
+            placeholder={t("card.bodyPlaceholder")}
+            onOpenCard={(id, linkTitle, side) => open({ kind: "card", cardId: id }, linkTitle, side)}
+            extensions={(h) => [extractExtension(h), titleEdge(toTitle)]}
+            onReady={(e) => {
+              editor.current = e;
+              setEditorInst(e);
+              setView(e.view);
+              const at = takePending(pane, cardId);
+              if (at) setTimeout(() => revealIn(e.view, at), 50);
+            }}
           />
-          <CardMenu
-            cardId={cardId}
-            title={title}
-            onToc={tocOffered ? () => setTocSheet(tocKey) : undefined}
-            facts={facts}
-            onStats={() => setStatsOpen(true)}
-          />
         </div>
-      )}
-      {handle && <TitleChange cardId={cardId} />}
-      {handle && <TopicRow handle={handle} />}
-      {handle && <ClipSource handle={handle} />}
-      {handle && <CardFields handle={handle} />}
-      <div className="card-body-area" onMouseDown={clickBelow}>
-        <CardEditor
-          docId={cardId}
-          placeholder={t("card.bodyPlaceholder")}
-          onOpenCard={(id, linkTitle, side) => open({ kind: "card", cardId: id }, linkTitle, side)}
-          extensions={(h) => [extractExtension(h), titleEdge(toTitle)]}
-          onReady={(e) => {
-            editor.current = e;
-            setEditorInst(e);
-            setView(e.view);
-            const at = takePending(pane, cardId);
-            if (at) setTimeout(() => revealIn(e.view, at), 50);
-          }}
-        />
+        {/* Shown in the details panel instead while it is about this card. */}
+        {!inPanel && <Backlinks cardId={cardId} active={active} />}
+        {!phone && handle && facts && <CardStatsPill facts={facts} selection={selection} createdAt={createdAt} />}
+        {tocOpen && <TocSheet cardId={cardId} title={title} pane={pane} headings={headings} onClose={() => setTocSheet(null)} />}
+        {phone && statsOpen && facts && <CardStatsSheet facts={facts} createdAt={createdAt} onClose={() => setStatsOpen(false)} />}
       </div>
-      {/* Shown in the details panel instead while it is about this card. */}
-      {!inPanel && <Backlinks cardId={cardId} active={active} />}
-      {!phone && handle && facts && <CardStatsPill facts={facts} selection={selection} createdAt={createdAt} />}
-      {tocOpen && <TocSheet cardId={cardId} title={title} pane={pane} headings={headings} onClose={() => setTocSheet(null)} />}
-      {phone && statsOpen && facts && <CardStatsSheet facts={facts} createdAt={createdAt} onClose={() => setStatsOpen(false)} />}
     </div>
   );
 }

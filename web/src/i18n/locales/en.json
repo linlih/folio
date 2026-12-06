@@ -691,15 +691,23 @@
     "show": "Show details",
     "hide": "Hide details",
     "outline": "Outline",
-    "noHeadings": "No headings. Start a line with # and it shows here.",
     "backlinks": "Backlinks",
     "info": "Info",
     "created": "Created",
     "words": "Words",
     "readingTime": "Reading time",
     "tags": "Tags",
-    "empty": "Open a card to see its outline, backlinks and details here.",
+    "empty": "Open a card to see its backlinks and details here.",
     "topics": "Topics"
+  },
+  "toc": {
+    "hoverHint": "Hover to preview, click to pin",
+    "pin": "Pin to left",
+    "collapse": "Collapse outline",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "collapseItem": "Collapse section",
+    "expandItem": "Expand section"
   },
   "commands": {
     "newCard": "New card",

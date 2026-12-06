@@ -2,7 +2,7 @@
 // jumping to a heading that is folded away or outside a focused item.
 import { describe, expect, it } from "vitest";
 import { initCard } from "../src/docs/card";
-import { currentHeading } from "../src/card/tocState";
+import { currentHeading, headingTree, sampleTocBars, visibleCurrentBid, visibleHeadings } from "../src/card/tocState";
 import { focusedBid, focusKey } from "../src/editor/outliner/focus";
 import { flashBlock } from "../src/editor/reveal";
 import { bind, device, settle } from "./helpers";
@@ -86,5 +86,59 @@ describe("jumping to a heading", () => {
     expect(focusedBid(editor.state)).toBe(aBid);
     flashBlock(editor.view, bidOf(editor, "In B"), "start");
     expect(focusedBid(editor.state)).toBeNull();
+  });
+});
+
+describe("heading hierarchy and collapsing", () => {
+  const sample = [
+    { bid: "h1a", level: 1, text: "One" },
+    { bid: "h2a", level: 2, text: "One.One" },
+    { bid: "h3a", level: 3, text: "One.One.One" },
+    { bid: "h2b", level: 2, text: "One.Two" },
+    { bid: "h1b", level: 1, text: "Two" },
+    { bid: "h3b", level: 3, text: "Two.Deep" },
+  ];
+
+  it("builds parent links and relative depths including skipped levels", () => {
+    const tree = headingTree(sample);
+    expect(tree.map((n) => [n.bid, n.depth, n.parentBid, n.hasChildren])).toEqual([
+      ["h1a", 0, null, true],
+      ["h2a", 1, "h1a", true],
+      ["h3a", 2, "h2a", false],
+      ["h2b", 1, "h1a", false],
+      ["h1b", 0, null, true],
+      ["h3b", 2, "h1b", false],
+    ]);
+
+    const onlyH2H3 = headingTree([
+      { bid: "a", level: 2, text: "A" },
+      { bid: "b", level: 3, text: "B" },
+    ]);
+    expect(onlyH2H3.map((n) => [n.bid, n.depth, n.parentBid])).toEqual([
+      ["a", 0, null],
+      ["b", 1, "a"],
+    ]);
+  });
+
+  it("filters collapsed subtrees and maps active bid to nearest visible ancestor", () => {
+    const tree = headingTree(sample);
+    expect(visibleHeadings(tree, new Set()).map((n) => n.bid)).toEqual(["h1a", "h2a", "h3a", "h2b", "h1b", "h3b"]);
+
+    const collapsedH2 = new Set(["h2a"]);
+    expect(visibleHeadings(tree, collapsedH2).map((n) => n.bid)).toEqual(["h1a", "h2a", "h2b", "h1b", "h3b"]);
+    expect(visibleCurrentBid("h3a", tree, collapsedH2)).toBe("h2a");
+    expect(visibleCurrentBid("h2b", tree, collapsedH2)).toBe("h2b");
+
+    const collapsedBoth = new Set(["h1a", "h2a"]);
+    expect(visibleHeadings(tree, collapsedBoth).map((n) => n.bid)).toEqual(["h1a", "h1b", "h3b"]);
+    expect(visibleCurrentBid("h3a", tree, collapsedBoth)).toBe("h1a");
+  });
+
+  it("downsamples very long bar lists while keeping the active heading bar", () => {
+    const many = headingTree(Array.from({ length: 30 }, (_, i) => ({ bid: `b${i}`, level: i % 5 === 0 ? 1 : 2, text: `H${i}` })));
+    const bars = sampleTocBars(many, "b7", 12);
+    expect(bars).toHaveLength(12);
+    expect(bars.some((b) => b.bid === "b7")).toBe(true);
+    expect(sampleTocBars(many.slice(0, 1), "b0", 12).map((b) => b.bid)).toEqual(["b0"]);
   });
 });

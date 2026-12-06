@@ -691,15 +691,23 @@
     "show": "显示详情面板",
     "hide": "隐藏详情面板",
     "outline": "目录",
-    "noHeadings": "没有标题。用 # 开头写一行，它就会出现在这里。",
     "backlinks": "反向链接",
     "info": "信息",
     "created": "创建于",
     "words": "字数",
     "readingTime": "预计阅读",
     "tags": "标签",
-    "empty": "打开一张卡片，这里会显示它的目录、反向链接和信息。",
+    "empty": "打开一张卡片，这里会显示它的反向链接和信息。",
     "topics": "主题"
+  },
+  "toc": {
+    "hoverHint": "悬停预览目录，点击固定在左侧",
+    "pin": "固定到左侧",
+    "collapse": "收起目录",
+    "collapseAll": "全部折叠",
+    "expandAll": "全部展开",
+    "collapseItem": "折叠子标题",
+    "expandItem": "展开子标题"
   },
   "commands": {
     "newCard": "新建卡片",

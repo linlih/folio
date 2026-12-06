@@ -5,6 +5,97 @@ import type { EditorView } from "@tiptap/pm/view";
 import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
 
+export interface TocHeading {
+  bid: string;
+  level: number;
+  text: string;
+}
+
+export interface TocTreeNode extends TocHeading {
+  /** Nesting level relative to the card's highest heading (0, 1 or 2). */
+  depth: number;
+  parentBid: string | null;
+  hasChildren: boolean;
+}
+
+/** Organizes flat headings into a hierarchy by level, handling skipped levels
+ *  by attaching each heading to the nearest preceding heading of higher rank. */
+export function headingTree(headings: readonly TocHeading[]): TocTreeNode[] {
+  if (headings.length === 0) return [];
+  const minLevel = Math.min(...headings.map((h) => h.level));
+  const out: TocTreeNode[] = [];
+  const stack: TocTreeNode[] = [];
+  for (const h of headings) {
+    while (stack.length > 0 && stack[stack.length - 1].level >= h.level) stack.pop();
+    const parent = stack[stack.length - 1] ?? null;
+    const node: TocTreeNode = {
+      ...h,
+      depth: Math.min(2, h.level - minLevel),
+      parentBid: parent ? parent.bid : null,
+      hasChildren: false,
+    };
+    if (parent) parent.hasChildren = true;
+    stack.push(node);
+    out.push(node);
+  }
+  return out;
+}
+
+/** Filters out headings whose ancestor is in `collapsed`. */
+export function visibleHeadings(nodes: readonly TocTreeNode[], collapsed: ReadonlySet<string>): TocTreeNode[] {
+  if (collapsed.size === 0) return [...nodes];
+  const byBid = new Map(nodes.map((n) => [n.bid, n]));
+  return nodes.filter((n) => {
+    let cur = n.parentBid ? byBid.get(n.parentBid) : undefined;
+    while (cur) {
+      if (collapsed.has(cur.bid)) return false;
+      cur = cur.parentBid ? byBid.get(cur.parentBid) : undefined;
+    }
+    return true;
+  });
+}
+
+/** When the active heading sits inside a collapsed ancestor, highlights the
+ *  nearest visible ancestor so the reader still sees where they are. */
+export function visibleCurrentBid(
+  currentBid: string | null,
+  nodes: readonly TocTreeNode[],
+  collapsed: ReadonlySet<string>,
+): string | null {
+  if (!currentBid || collapsed.size === 0) return currentBid;
+  const byBid = new Map(nodes.map((n) => [n.bid, n]));
+  let cur = byBid.get(currentBid);
+  if (!cur) return currentBid;
+  let visible = cur;
+  while (cur.parentBid) {
+    const parent = byBid.get(cur.parentBid);
+    if (!parent) break;
+    if (collapsed.has(parent.bid)) visible = parent;
+    cur = parent;
+  }
+  return visible.bid;
+}
+
+/** Downsamples very long cards' collapsed bar stacks to at most `max` bars
+ *  while keeping the active bar visible. */
+export function sampleTocBars(nodes: readonly TocTreeNode[], activeBid: string | null, max = 18): TocTreeNode[] {
+  if (nodes.length <= max) return [...nodes];
+  const step = (nodes.length - 1) / (max - 1);
+  const picks = Array.from({ length: max }, (_, i) => Math.round(i * step));
+  if (activeBid) {
+    const activeIdx = nodes.findIndex((n) => n.bid === activeBid);
+    if (activeIdx >= 0 && !picks.includes(activeIdx)) {
+      let best = 0;
+      for (let i = 1; i < picks.length; i++) {
+        if (Math.abs(picks[i] - activeIdx) < Math.abs(picks[best] - activeIdx)) best = i;
+      }
+      picks[best] = activeIdx;
+      picks.sort((a, b) => a - b);
+    }
+  }
+  return picks.map((i) => nodes[i]);
+}
+
 /** A heading as laid out, relative to the top of the scrolling page. */
 export interface HeadingBox {
   bid: string;

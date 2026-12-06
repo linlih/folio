@@ -1,4 +1,4 @@
-.card-page { position: relative; min-height: 100%; display: flex; flex-direction: column; }
+.card-page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .card-page-title {
   display: block;
   width: 100%;
