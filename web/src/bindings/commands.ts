@@ -247,7 +247,7 @@ export interface SearchHit {
 
 /** What a search is narrowed to (folio_store::SearchFilter). */
 export interface SearchFilter {
-  scope?: "all" | "cards" | "journal";
+  scope?: "all" | "cards" | "journal" | "inbox";
   /** A tag the card has. */
   tag?: string | null;
   /** Changed at or after (ms). */

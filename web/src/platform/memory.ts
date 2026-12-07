@@ -264,10 +264,13 @@ export function memoryBackend(now: () => number = Date.now): Backend {
       const titles: SearchHit[] = [];
       const blocks: SearchHit[] = [];
       for (const [cid, e] of live()) {
-        if (filter.scope === "journal" && !isJournalId(cid)) continue;
-        if (filter.scope === "cards" && isJournalId(cid)) continue;
         if (filter.since != null && e.updatedAt < filter.since) continue;
         const m = readMeta(e.doc);
+        const journal = isJournalId(cid);
+        const inInbox = !journal && (m.inboxAt !== null || m.archivedAt !== null) && readCardTopics(e.doc).length === 0;
+        if (filter.scope === "journal" && !journal) continue;
+        if (filter.scope === "cards" && (journal || inInbox)) continue;
+        if (filter.scope === "inbox" && (journal || !inInbox)) continue;
         const x = extractIndex(e.doc);
         if (tag && !x.tags.some(([, name]) => name.toLowerCase() === tag)) continue;
         const clip = m.clip ? `\n${m.clip.site}\n${m.clip.author}\n${m.clip.excerpt}` : "";

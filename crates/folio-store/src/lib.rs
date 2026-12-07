@@ -244,9 +244,11 @@ impl SearchFilter {
 pub enum SearchScope {
     #[default]
     All,
-    /// Cards, not journal days.
+    /// Cards in the library, excluding journal days and unsorted inbox items.
     Cards,
     Journal,
+    /// Items in the inbox or kept under 已整理 (outside topics).
+    Inbox,
 }
 
 /// A block's current text, for rendering block references.
@@ -1144,10 +1146,12 @@ impl Store {
             format!("?{}", args.len())
         };
         let filters = |args: &mut Vec<rusqlite::types::Value>, cond: &mut String, arg: &mut dyn FnMut(&mut Vec<rusqlite::types::Value>, rusqlite::types::Value) -> String| {
+            let in_inbox = "(c.inbox_at IS NOT NULL OR c.archived_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM idx.card_topics t WHERE t.card_id = c.card_id)";
             match filter.scope {
                 SearchScope::All => {}
-                SearchScope::Cards => cond.push_str(" AND c.card_id NOT LIKE 'journal:%'"),
+                SearchScope::Cards => cond.push_str(&format!(" AND c.card_id NOT LIKE 'journal:%' AND NOT ({in_inbox})")),
                 SearchScope::Journal => cond.push_str(" AND c.card_id LIKE 'journal:%'"),
+                SearchScope::Inbox => cond.push_str(&format!(" AND c.card_id NOT LIKE 'journal:%' AND ({in_inbox})")),
             }
             if let Some(tag) = &filter.tag {
                 let p = arg(args, tag.trim_start_matches('#').to_lowercase().into());
@@ -2208,6 +2212,41 @@ mod tests {
         assert!(cards(" ", SearchFilter { newest_first: true, ..Default::default() }).is_empty());
         let hit = &s.search_with("读书计划", &SearchFilter::default(), 1).unwrap()[0];
         assert!(hit.updated_at > 0);
+    }
+
+    #[test]
+    fn search_separates_library_cards_from_inbox_and_archived() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let card = write_tagged(&mut s, "阅读笔记", &[("c1", "读书方法总结", &[])], 1_000);
+        let clipped = write_tagged(&mut s, "阅读文章", &[("i1", "读书方法摘录", &[])], 2_000);
+        let archived = write_tagged(&mut s, "阅读旧文", &[("a1", "读书方法归档", &[])], 3_000);
+        let topic_clip = write_tagged(&mut s, "阅读专题", &[("t1", "读书方法专题", &[])], 4_000);
+        s.set_inbox_place(&clipped, folio_core::card::InboxPlace::Waiting, 2_100).unwrap();
+        s.set_inbox_place(&archived, folio_core::card::InboxPlace::Archived, 3_100).unwrap();
+        s.set_inbox_place(&topic_clip, folio_core::card::InboxPlace::Waiting, 4_100).unwrap();
+        s.set_card_topic(&topic_clip, "topic-read", true, 4_200).unwrap();
+
+        let ids = |q: &str, scope: SearchScope| {
+            let mut out: Vec<String> = s
+                .search_with(q, &SearchFilter { scope, ..Default::default() }, 20)
+                .unwrap()
+                .into_iter()
+                .map(|h| h.card_id)
+                .collect();
+            out.sort();
+            out.dedup();
+            out
+        };
+        let mut want_cards = vec![card.to_string(), topic_clip.to_string()];
+        want_cards.sort();
+        let mut want_inbox = vec![clipped.to_string(), archived.to_string()];
+        want_inbox.sort();
+        for q in ["读书方法", "方法"] {
+            assert_eq!(ids(q, SearchScope::Cards), want_cards, "{q}");
+            assert_eq!(ids(q, SearchScope::Inbox), want_inbox, "{q}");
+            assert_eq!(ids(q, SearchScope::All).len(), 4, "{q}");
+        }
     }
 
     #[test]

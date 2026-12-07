@@ -31,6 +31,7 @@ import { changeLanguage, isLanguage, LANGUAGE_SETTING, LANGUAGES } from "../i18n
 import { AiSettingsPanel } from "../ai/AiSettings";
 import { McpPanel } from "../mcp/McpDialogs";
 import { backend } from "../platform";
+import { DEFAULT_SEARCH_SCOPE, isSearchScope, SEARCH_SCOPE_SETTING, SEARCH_SCOPES, type SearchScope } from "../search/scope";
 import { usePhone } from "../shell/phone";
 import { keyLabel } from "../shell/shortcuts";
 import { useShell, type SettingsSection } from "../shell/tabs";
@@ -211,11 +212,13 @@ function GeneralPanel() {
   const [width, setWidth] = useState<TextWidth>("medium");
   const [size, setSize] = useState<TextSize>("medium");
   const [gap, setGap] = useState<ParagraphGap>("small");
+  const [searchScope, setSearchScope] = useState<SearchScope>(DEFAULT_SEARCH_SCOPE);
   useEffect(() => {
     void backend.getLocalSetting<string>(THEME_SETTING).then((v) => isTheme(v) && setTheme(v), () => {});
     void backend.getLocalSetting<string>(TEXT_WIDTH_SETTING).then((v) => isTextWidth(v) && setWidth(v), () => {});
     void backend.getLocalSetting<string>(TEXT_SIZE_SETTING).then((v) => isTextSize(v) && setSize(v), () => {});
     void backend.getLocalSetting<string>(PARAGRAPH_GAP_SETTING).then((v) => isParagraphGap(v) && setGap(v), () => {});
+    void backend.getLocalSetting<string>(SEARCH_SCOPE_SETTING).then((v) => isSearchScope(v) && setSearchScope(v), () => {});
   }, []);
   return (
     <>
@@ -271,6 +274,16 @@ function GeneralPanel() {
             setGap(v);
             applyParagraphGap(v);
             void backend.setLocalSetting(PARAGRAPH_GAP_SETTING, v);
+          }}
+        />
+      </Row>
+      <Row label={t("settings.defaultSearchScope")} hint={t("settings.defaultSearchScopeHint")}>
+        <Choice
+          value={searchScope}
+          options={SEARCH_SCOPES.map((v) => ({ value: v, label: t(`search.filter.${v}`) }))}
+          onChange={(v) => {
+            setSearchScope(v);
+            void backend.setLocalSetting(SEARCH_SCOPE_SETTING, v);
           }}
         />
       </Row>

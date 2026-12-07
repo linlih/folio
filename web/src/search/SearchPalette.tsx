@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight, FileText, Hash, Layers, Plus, Search, TextQuote } from "lucide-react";
+import { CalendarDays, ChevronRight, FileText, Hash, Inbox, Layers, Plus, Search, TextQuote } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CardRow, SearchFilter, SearchHit, TagInfo } from "../bindings/commands";
@@ -12,6 +12,7 @@ import { findCommands, type Command } from "../shell/commands";
 import { keyLabel } from "../shell/shortcuts";
 import { toSide, useShell } from "../shell/tabs";
 import { filterNames, matches, usePinyin, withPinyinTitles } from "./pinyin";
+import { DEFAULT_SEARCH_SCOPE, normalizeSearchScope, SEARCH_SCOPE_SETTING, SEARCH_SCOPES, type SearchScope } from "./scope";
 import "./search.css";
 
 /** A piece of text around the first match, with the match marked. */
@@ -39,12 +40,15 @@ export function toFilter(scope: SearchFilter["scope"], time: Time, tag: string, 
   return { scope, tag: tag || null, since, newestFirst: newest };
 }
 
-/** Whether the filter narrows anything (sorting alone does not). */
-export const filtering = (f: SearchFilter) => (f.scope ?? "all") !== "all" || !!f.tag || f.since != null;
+/** Whether the filter narrows anything relative to `defaultScope` (sorting alone does not). */
+export const filtering = (f: SearchFilter, defaultScope: SearchScope = "all") => {
+  const scope = f.scope ?? defaultScope;
+  return (scope !== defaultScope && scope !== "all") || !!f.tag || f.since != null;
+};
 
 interface Row {
   key: string;
-  icon: "card" | "journal" | "block" | "new" | "tag" | "command" | "topic";
+  icon: "card" | "journal" | "inbox" | "block" | "new" | "tag" | "command" | "topic";
   title: string;
   topicId?: string;
   hit?: SearchHit;
@@ -63,17 +67,21 @@ export function SearchPalette() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [tags, setTags] = useState<TagInfo[]>([]);
-  // Every card's title, to find by pinyin (the index matches as written).
+  // Every card's title, to find by pinyin (the index matches as written),
+  // plus which cards sit in the inbox so "cards" stays separate from "inbox".
   const [cards, setCards] = useState<CardRow[]>([]);
+  const [inboxIds, setInboxIds] = useState<Set<string>>(() => new Set());
   const pinyin = usePinyin();
   const topics = useTopics((s) => s.topics);
   const [index, setIndex] = useState(0);
-  const [scope, setScope] = useState<NonNullable<SearchFilter["scope"]>>("all");
+  const [defaultScope, setDefaultScope] = useState<SearchScope>(DEFAULT_SEARCH_SCOPE);
+  const [scope, setScope] = useState<SearchScope>(DEFAULT_SEARCH_SCOPE);
   const [time, setTime] = useState<Time>("any");
   const [tag, setTag] = useState("");
   const [newest, setNewest] = useState(false);
+  const scopeTouched = useRef(false);
   const filter = useMemo(() => toFilter(scope, time, tag, newest), [scope, time, tag, newest]);
-  const filtered = filtering(filter);
+  const filtered = filtering(filter, defaultScope);
   const dateFmt = useMemo(() => {
     const thisYear = new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric" });
     const other = new Intl.DateTimeFormat(i18n.language, { year: "numeric", month: "short", day: "numeric" });
@@ -85,22 +93,53 @@ export function SearchPalette() {
 
   useEffect(() => {
     if (!searchOpen) return;
+    scopeTouched.current = false;
     setQuery("");
     setHits([]);
     setIndex(0);
-    setScope("all");
+    setScope(defaultScope);
     setTime("any");
     setTag("");
     setNewest(false);
-    backend.tags(500).then(setTags, () => setTags([]));
-    backend.listCards(100_000).then(setCards, () => setCards([]));
+    let cancelled = false;
+    void backend.getLocalSetting<string>(SEARCH_SCOPE_SETTING).then(
+      (v) => {
+        if (cancelled) return;
+        const next = normalizeSearchScope(v);
+        setDefaultScope(next);
+        if (!scopeTouched.current) setScope(next);
+      },
+      () => {},
+    );
+    backend.tags(500).then((v) => !cancelled && setTags(v), () => !cancelled && setTags([]));
+    Promise.all([backend.listCards(100_000), backend.inbox(), backend.inboxArchived(), backend.cardTopicPairs()]).then(
+      ([all, waiting, archived, pairs]) => {
+        if (cancelled) return;
+        const filed = new Set(pairs.map(([id]) => id));
+        setInboxIds(new Set([...waiting, ...archived].map((i) => i.id).filter((id) => !filed.has(id))));
+        setCards(all);
+      },
+      () => {
+        if (cancelled) return;
+        setInboxIds(new Set());
+        setCards([]);
+      },
+    );
     setTimeout(() => input.current?.focus());
+    return () => {
+      cancelled = true;
+    };
   }, [searchOpen]);
 
   const commandMode = COMMAND_PREFIX.test(query);
 
   useEffect(() => {
     if (!searchOpen || commandMode) return;
+    if (!query.trim() && !filtered) {
+      setHits([]);
+      setIndex(0);
+      return;
+    }
     let stale = false;
     const timer = setTimeout(() => {
       backend.search(query, filtered && !query.trim() ? 100 : 40, filter).then((h) => !stale && (setHits(h), setIndex(0)), () => {});
@@ -110,6 +149,14 @@ export function SearchPalette() {
       clearTimeout(timer);
     };
   }, [query, searchOpen, commandMode, filter, filtered]);
+
+  const pinyinCards = useMemo(() => {
+    if (tag || time !== "any" || newest) return [];
+    if (scope === "cards") return cards.filter((c) => !inboxIds.has(c.id));
+    if (scope === "inbox") return cards.filter((c) => inboxIds.has(c.id));
+    if (scope === "all") return cards;
+    return [];
+  }, [scope, tag, time, newest, cards, inboxIds]);
 
   const rows = useMemo<Row[]>(() => {
     if (commandMode)
@@ -126,20 +173,21 @@ export function SearchPalette() {
           .slice(0, 5)
           .map((x) => ({ key: `topic:${x.id}`, icon: "topic", title: x.path, topicId: x.id }))
       : [];
-    // Narrowed or newest first: the host's results as they are (pinyin
-    // matches know nothing of tags and times; topics and tags are no cards).
-    const narrowed = filtered || filter.newestFirst;
-    const found = narrowed ? hits : withPinyinTitles(hits, cards, query);
-    const out: Row[] = [...(narrowed ? [] : topicRows), ...(narrowed ? [] : tagRows), ...found.map((h): Row => ({
+    // Time, tag, or newest-first bypasses pinyin/topic/tag enrichment; scope-only
+    // search in cards/all keeps topics, tags, pinyin titles, and "new card".
+    const constrained = !!tag || time !== "any" || newest;
+    const showOrg = (scope === "cards" || scope === "all") && !constrained;
+    const found = constrained ? hits : withPinyinTitles(hits, pinyinCards, query);
+    const out: Row[] = [...(showOrg ? topicRows : []), ...(showOrg ? tagRows : []), ...found.map((h): Row => ({
       key: `${h.cardId}:${h.bid ?? ""}`,
-      icon: h.bid ? "block" : isJournalId(h.cardId) ? "journal" : "card",
+      icon: h.bid ? "block" : isJournalId(h.cardId) ? "journal" : inboxIds.has(h.cardId) ? "inbox" : "card",
       title: cardName(h.cardId, h.cardTitle),
       hit: h,
     }))];
     const q = query.trim();
-    if (q && !narrowed && !hits.some((h) => !h.bid && h.cardTitle === q)) out.push({ key: "new", icon: "new", title: t("search.newCard", { title: q }) });
+    if (q && showOrg && !hits.some((h) => !h.bid && h.cardTitle === q)) out.push({ key: "new", icon: "new", title: t("search.newCard", { title: q }) });
     return out;
-  }, [hits, cards, tags, topics, query, t, commandMode, pinyin, filtered, filter.newestFirst]);
+  }, [hits, pinyinCards, inboxIds, tags, topics, query, t, commandMode, pinyin, scope, tag, time, newest]);
 
   const close = () => setSearchOpen(false);
 
@@ -165,7 +213,7 @@ export function SearchPalette() {
   }, [index]);
 
   if (!searchOpen) return null;
-  const icons = { card: FileText, journal: CalendarDays, block: TextQuote, new: Plus, tag: Hash, command: ChevronRight, topic: Layers };
+  const icons = { card: FileText, journal: CalendarDays, inbox: Inbox, block: TextQuote, new: Plus, tag: Hash, command: ChevronRight, topic: Layers };
   const sectionOf = (row: Row | undefined) =>
     !row ? null : row.icon === "block" ? "blocks" : row.icon === "tag" ? "tags" : row.icon === "topic" ? "topics" : row.icon === "command" ? "commands" : row.icon === "new" ? null : "cards";
   return (
@@ -193,8 +241,17 @@ export function SearchPalette() {
         {!commandMode && (
           <div className="search-filters">
             <div className="segmented" role="radiogroup" aria-label={t("search.filter.scope")}>
-              {(["all", "cards", "journal"] as const).map((v) => (
-                <button key={v} role="radio" aria-checked={scope === v} className={scope === v ? "on" : undefined} onClick={() => setScope(v)}>
+              {SEARCH_SCOPES.map((v) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={scope === v}
+                  className={scope === v ? "on" : undefined}
+                  onClick={() => {
+                    scopeTouched.current = true;
+                    setScope(v);
+                  }}
+                >
                   {t(`search.filter.${v}`)}
                 </button>
               ))}

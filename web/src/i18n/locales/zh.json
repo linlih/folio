@@ -168,7 +168,9 @@
       "small": "小",
       "medium": "中",
       "large": "大"
-    }
+    },
+    "defaultSearchScope": "默认搜索范围",
+    "defaultSearchScopeHint": "每次打开全局搜索时默认选中的范围；切换标签可随时搜其他分类。"
   },
   "error": {
     "generic": "出错了：{{message}}",
@@ -305,6 +307,7 @@
       "all": "全部",
       "cards": "卡片",
       "journal": "日记",
+      "inbox": "收集箱",
       "time": "时间",
       "any": "任何时间",
       "week": "最近 7 天",
