@@ -144,6 +144,12 @@
   text-decoration-thickness: 1px;
 }
 .card-link.missing { cursor: default; }
+.card-body a.link-fetching {
+  color: var(--muted);
+  border-bottom-style: dotted;
+  text-decoration-style: dotted;
+}
+.card-body a.link-fetching::after { content: " …"; color: var(--muted); }
 /* A #tag: quieter than a link, a pill so it reads as a label. */
 .tag-pill {
   padding: 0 0.3em;

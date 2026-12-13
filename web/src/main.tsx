@@ -23,6 +23,7 @@ import { backend } from "./platform";
 import { AppShell } from "./shell/AppShell";
 import { useShell } from "./shell/tabs";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
+import { loadLinkPasteSetting } from "./editor/linkPaste";
 import { receiveShares } from "./inbox/clip";
 import { receiveDeepLinks } from "./shell/deepLink";
 import { handleAndroidBack } from "./shell/androidBack";
@@ -44,6 +45,7 @@ async function start() {
   if (isParagraphGap(gap)) applyParagraphGap(gap);
   const saved = await backend.getLocalSetting<string>(LANGUAGE_SETTING).catch(() => null);
   await initI18n(isLanguage(saved) ? saved : systemLanguage());
+  void loadLinkPasteSetting();
   await startDocs();
   // The chosen library was not found and the default one is open: say so,
   // or the notes would seem gone (§5.7).

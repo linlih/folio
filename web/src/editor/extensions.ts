@@ -19,6 +19,7 @@ import { Autopair } from "./outliner/autopair";
 import { InputFeel, KeepFocusKeys } from "./outliner/feel";
 import { BlockSelection, OutlinerKeys } from "./outliner/keys";
 import { OutlinePaste } from "./outliner/paste";
+import { LinkTitlePaste } from "./linkPaste";
 import { Suggestions } from "./outliner/suggest";
 import { OutlineTasks } from "./outliner/tasks";
 import { DomSelection } from "./domSelection";
@@ -106,6 +107,7 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
     // Before the outline's paste: files on the clipboard are files.
     FileInput,
     OutlinePaste,
+    LinkTitlePaste,
     Suggestions,
     DragHandle,
     CardLink,

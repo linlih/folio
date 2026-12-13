@@ -122,6 +122,15 @@ fn attributes_and_entities() {
     assert_eq!(p.excerpt, "unquoted");
 }
 
+#[test]
+fn skips_non_html_content_types() {
+    assert!(is_html_content_type(None));
+    assert!(is_html_content_type(Some("text/html; charset=utf-8")));
+    assert!(is_html_content_type(Some("Application/XHTML+XML")));
+    assert!(!is_html_content_type(Some("application/pdf")));
+    assert!(!is_html_content_type(Some("image/png")));
+}
+
 /// Reads real pages; needs the network. `cargo test -p folio-clip -- --ignored`
 #[test]
 #[ignore]

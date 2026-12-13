@@ -162,6 +162,13 @@ function pasteItems(view: EditorView, nodes: PMNode[]): boolean {
 
 let plainOnce = false;
 
+/** Consumes the pending Mod+Shift+V plain-paste flag, if active. */
+export function consumePlainPaste(): boolean {
+  if (!plainOnce) return false;
+  plainOnce = false;
+  return true;
+}
+
 export const OutlinePaste = Extension.create({
   name: "outlinePaste",
   addKeyboardShortcuts() {
@@ -211,8 +218,7 @@ export const OutlinePaste = Extension.create({
             }
             // In a table, pasting cells is the table's own.
             if (!itemAt(state.selection.$head) || inTable(state)) return false;
-            if (plainOnce) {
-              plainOnce = false;
+            if (consumePlainPaste()) {
               const parts = text.replace(/\r\n/g, "\n").split("\n");
               const nodes: PMNode[] = [];
               parts.forEach((p, i) => {

@@ -81,6 +81,13 @@ fn known_site(host: &str) -> Option<&'static str> {
     })
 }
 
+/// True when a `Content-Type` header is absent or names an HTML / XHTML page.
+pub(crate) fn is_html_content_type(header: Option<&str>) -> bool {
+    let Some(ct) = header else { return true };
+    let mime = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    mime.is_empty() || mime == "text/html" || mime == "application/xhtml+xml"
+}
+
 /// Reads a link's preview from the web. Fails only when nothing at all was
 /// learnt; the caller then keeps the bare link (see [`fallback`]).
 pub fn fetch(url: &str) -> Result<LinkPreview, ClipError> {
@@ -98,6 +105,10 @@ pub fn fetch(url: &str) -> Result<LinkPreview, ClipError> {
         oembed(&agent, "https://www.reddit.com/oembed?url=", url)?
     } else {
         let resp = agent.get(url).call().map_err(|e| ClipError::Fetch(e.to_string()))?;
+        let ct = resp.header("content-type");
+        if !is_html_content_type(ct) {
+            return Err(ClipError::Fetch(format!("unsupported content-type: {}", ct.unwrap_or(""))));
+        }
         let mut bytes = Vec::new();
         resp.into_reader().take(PAGE_BYTES).read_to_end(&mut bytes).map_err(|e| ClipError::Fetch(e.to_string()))?;
         parse_page(&String::from_utf8_lossy(&bytes))

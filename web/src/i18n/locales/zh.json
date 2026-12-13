@@ -174,7 +174,9 @@
       "large": "大"
     },
     "defaultSearchScope": "默认搜索范围",
-    "defaultSearchScopeHint": "每次打开全局搜索时默认选中的范围；切换标签可随时搜其他分类。"
+    "defaultSearchScopeHint": "每次打开全局搜索时默认选中的范围；切换标签可随时搜其他分类。",
+    "pasteLinkTitle": "粘贴链接时自动获取网页标题",
+    "pasteLinkTitleHint": "将贴入的网页地址自动转为带标题超链接（[标题](url)）；按 ⌘⇧V 仍可保留纯文本链接。"
   },
   "error": {
     "generic": "出错了：{{message}}",
@@ -333,6 +335,9 @@
     "trashedHint": "该卡片在回收站中，点击查看或恢复",
     "missingHint": "该卡片已永久删除",
     "emptyEmbed": "（还没有内容）"
+  },
+  "linkPaste": {
+    "fetching": "正在获取网页标题…"
   },
   "capture": {
     "title": "快速记录到今天的日记",

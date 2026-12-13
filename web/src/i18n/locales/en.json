@@ -174,7 +174,9 @@
       "large": "Large"
     },
     "defaultSearchScope": "Default search scope",
-    "defaultSearchScopeHint": "Category selected when global search opens; switch tabs anytime to search elsewhere."
+    "defaultSearchScopeHint": "Category selected when global search opens; switch tabs anytime to search elsewhere.",
+    "pasteLinkTitle": "Fetch page title when pasting a link",
+    "pasteLinkTitleHint": "Turn a pasted web address into a titled link ([title](url)); Cmd+Shift+V keeps the plain address."
   },
   "error": {
     "generic": "Something went wrong: {{message}}",
@@ -333,6 +335,9 @@
     "trashedHint": "In the trash — click to view or restore",
     "missingHint": "This card has been permanently deleted",
     "emptyEmbed": "(Nothing here yet)"
+  },
+  "linkPaste": {
+    "fetching": "Fetching page title…"
   },
   "capture": {
     "title": "Quick capture to today's journal",
