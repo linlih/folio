@@ -339,6 +339,19 @@
   "linkPaste": {
     "fetching": "正在获取网页标题…"
   },
+  "linkBubble": {
+    "title": "链接操作",
+    "open": "打开",
+    "edit": "编辑链接",
+    "copy": "复制链接",
+    "copied": "已复制链接",
+    "unlink": "移除链接",
+    "textLabel": "显示文字",
+    "textPlaceholder": "链接标题",
+    "urlLabel": "链接地址",
+    "save": "保存",
+    "cancel": "取消"
+  },
   "capture": {
     "title": "快速记录到今天的日记",
     "placeholder": "想到什么就写下来，每行一条；[ ] 开头是待办",

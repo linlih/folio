@@ -499,7 +499,17 @@ function LineParts({ line, onOpenCard }: { line: DayLine; onOpenCard: (id: strin
         }
         if (p.href !== undefined)
           return (
-            <span key={i} className="journal-href" title={p.href}>
+            <span
+              key={i}
+              className="journal-href"
+              role="link"
+              tabIndex={0}
+              title={p.href}
+              onClick={(e) => {
+                e.stopPropagation();
+                void backend.openLink(p.href!);
+              }}
+            >
               {p.text}
             </span>
           );

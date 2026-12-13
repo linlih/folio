@@ -339,6 +339,19 @@
   "linkPaste": {
     "fetching": "Fetching page title…"
   },
+  "linkBubble": {
+    "title": "Link options",
+    "open": "Open",
+    "edit": "Edit link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "unlink": "Remove link",
+    "textLabel": "Text",
+    "textPlaceholder": "Link label",
+    "urlLabel": "URL",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
   "capture": {
     "title": "Quick capture to today's journal",
     "placeholder": "Write it down, one item per line; start with [ ] for a task",

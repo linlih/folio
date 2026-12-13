@@ -11,6 +11,8 @@ import { ReviewBar } from "../ai/ReviewBar";
 import { AiReview } from "./aiReview";
 import { CardContext } from "./query";
 import { AskAiBubble, AskAiMenu } from "./askAi";
+import { LinkBubble } from "./LinkBubble";
+import { backend } from "../platform";
 import { isBindTx, isRemoteTx, LoroBinding } from "./binding";
 import { focusTrail } from "./outliner/focus";
 import { baseExtensions } from "./extensions";
@@ -89,6 +91,19 @@ function BoundEditor({ handle, mode, placeholder, autoFocus, onOpenCard, extensi
         // typing, instead of touching them (design/outliner.md "输入手感").
         scrollMargin: { top: 96, bottom: 120, left: 0, right: 0 },
         scrollThreshold: { top: 96, bottom: 120, left: 0, right: 0 },
+        handleDOMEvents: {
+          click: (_view, event) => {
+            const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>("a[href]");
+            if (!anchor || anchor.closest(".block-embed")) return false;
+            if (event.metaKey || event.ctrlKey) {
+              event.preventDefault();
+              const href = anchor.getAttribute("href");
+              if (href) void backend.openLink(href);
+              return true;
+            }
+            return false;
+          },
+        },
         handleClickOn: (_view, _pos, node, _nodePos, event) => {
           if (node.type.name !== "cardLink") return false;
           const cardId = node.attrs.cardId as string;
@@ -124,6 +139,7 @@ function BoundEditor({ handle, mode, placeholder, autoFocus, onOpenCard, extensi
       {editor && <FocusTrail editor={editor} />}
       <EditorContent editor={editor} />
       {editor && <AskAiBubble editor={editor} handle={handle} />}
+      {editor && <LinkBubble editor={editor} />}
     </div>
   );
 }
