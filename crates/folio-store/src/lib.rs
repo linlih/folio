@@ -286,6 +286,7 @@ pub struct BlockText {
     pub bid: String,
     pub card_id: String,
     pub text: String,
+    pub deleted: bool,
 }
 
 /// True when the library in `dir` holds any document. Read-only, without
@@ -1422,13 +1423,13 @@ impl Store {
     /// a trashed card is still found: the reference shows it, greyed out.
     pub fn block_texts(&self, bids: &[String]) -> Result<Vec<BlockText>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT b.bid, b.card_id, b.text FROM idx.blocks b JOIN idx.cards c ON c.card_id = b.card_id
+            "SELECT b.bid, b.card_id, b.text, c.deleted_at IS NOT NULL FROM idx.blocks b JOIN idx.cards c ON c.card_id = b.card_id
               WHERE b.bid = ?1 ORDER BY c.deleted_at IS NOT NULL LIMIT 1",
         )?;
         let mut out = Vec::new();
         for bid in bids {
             if let Some(row) = stmt
-                .query_row([bid], |r| Ok(BlockText { bid: r.get(0)?, card_id: r.get(1)?, text: r.get(2)? }))
+                .query_row([bid], |r| Ok(BlockText { bid: r.get(0)?, card_id: r.get(1)?, text: r.get(2)?, deleted: r.get(3)? }))
                 .optional()?
             {
                 out.push(row);
@@ -2470,10 +2471,14 @@ mod tests {
         let texts = s.block_texts(&["t1".to_owned(), "missing".to_owned()]).unwrap();
         assert_eq!(texts.len(), 1);
         assert_eq!(texts[0].text, "先写结论再写理由");
+        assert!(!texts[0].deleted);
         assert_eq!(s.titles(&[target.to_string()]).unwrap()[0].1, "卡片写作");
 
-        // A trashed card's links stop counting.
+        // A trashed card's links stop counting, while references report it as trashed.
         s.trash_card(&linking, 5).unwrap();
         assert_eq!(s.backlinks(&target).unwrap().len(), 1);
+        s.trash_card(&target, 6).unwrap();
+        assert!(s.block_texts(&["t1".to_owned()]).unwrap()[0].deleted);
+        assert!(s.card_texts(&[target.to_string()]).unwrap()[0].deleted);
     }
 }

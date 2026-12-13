@@ -185,6 +185,8 @@
     "empty": "The trash is empty",
     "restore": "Restore",
     "moved": "Moved “{{title}}” to the trash",
+    "movedReferenced_one": "Moved “{{title}}” to the trash (1 place still references it)",
+    "movedReferenced_other": "Moved “{{title}}” to the trash ({{count}} places still reference it)",
     "restored": "Restored “{{title}}”.",
     "movedMany": "Moved {{count}} cards to the trash",
     "restoredMany": "Restored {{count}} cards.",
@@ -327,6 +329,9 @@
   "refs": {
     "copied": "Block reference copied; paste it anywhere to reference this block",
     "missing": "(referenced block not found)",
+    "inTrash": "In trash",
+    "trashedHint": "In the trash — click to view or restore",
+    "missingHint": "This card has been permanently deleted",
     "emptyEmbed": "(Nothing here yet)"
   },
   "capture": {

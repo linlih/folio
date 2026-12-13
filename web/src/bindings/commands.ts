@@ -259,6 +259,7 @@ export interface BlockText {
   bid: string;
   cardId: string;
   text: string;
+  deleted: boolean;
 }
 
 /** A local backup of the library (§5.4). */

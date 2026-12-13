@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { isPinned, setPin, usePins } from "./pins";
-import { cardsChanged } from "./actions";
+import { cardsChanged, moveToTrash } from "./actions";
 import { isTemplate, markTemplate, useTemplates } from "./templates";
 import { TopicRow } from "./TopicRow";
 import { ClipSource } from "./ClipSource";
@@ -62,15 +62,17 @@ function titleEdge(toTitle: () => void) {
 
 /** The card's actions, behind "⋯" at the end of the title line (also in
  *  the card tab's right-click menu). */
-function CardMenu({
+export function CardMenu({
   cardId,
   title,
+  trashed = false,
   onToc,
   facts,
   onStats,
 }: {
   cardId: string;
   title: string;
+  trashed?: boolean;
   onToc?: () => void;
   facts: BodyFacts | null;
   onStats?: () => void;
@@ -134,6 +136,14 @@ function CardMenu({
                 <Menu.Separator className="popup-separator" />
                 <Menu.Item className="popup-item" onClick={() => void downloadAll()}>
                   {t("assets.downloadAll")}
+                </Menu.Item>
+              </>
+            )}
+            {!trashed && (
+              <>
+                <Menu.Separator className="popup-separator" />
+                <Menu.Item className="popup-item danger" onClick={() => void moveToTrash(cardId, title)}>
+                  {t("library.moveToTrash")}
                 </Menu.Item>
               </>
             )}
@@ -340,6 +350,7 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
             <CardMenu
               cardId={cardId}
               title={title}
+              trashed={trashed}
               onToc={tocOffered ? () => setTocSheet(tocKey) : undefined}
               facts={facts}
               onStats={() => setStatsOpen(true)}

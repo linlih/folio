@@ -9,8 +9,10 @@ export const undoKey = () => (navigator.platform.toLowerCase().includes("mac") ?
  *  without a way back). Pending edits are saved first. */
 export async function moveToTrash(cardId: string, title: string) {
   const shell = useShell.getState();
+  let refCount = 0;
   try {
     await docs().flushAll();
+    refCount = await backend.backlinks(cardId).then((rows) => rows.length, () => 0);
     await backend.trashCard(cardId);
   } catch (e) {
     shell.setNotice(i18n.t("error.generic", { message: String(e) }));
@@ -31,7 +33,7 @@ export async function moveToTrash(cardId: string, title: string) {
       cardsChanged();
     },
   });
-  shell.setNotice(i18n.t("trash.moved", { title: shown }), { undo: true });
+  shell.setNotice(refCount > 0 ? i18n.t("trash.movedReferenced", { title: shown, count: refCount }) : i18n.t("trash.moved", { title: shown }), { undo: true });
   cardsChanged();
 }
 

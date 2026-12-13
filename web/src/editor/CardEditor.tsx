@@ -14,7 +14,9 @@ import { AskAiBubble, AskAiMenu } from "./askAi";
 import { isBindTx, isRemoteTx, LoroBinding } from "./binding";
 import { focusTrail } from "./outliner/focus";
 import { baseExtensions } from "./extensions";
-import { toSide } from "../shell/tabs";
+import i18n from "../i18n";
+import { toSide, useShell } from "../shell/tabs";
+import { cardLinkState } from "./refs";
 import "katex/dist/katex.min.css";
 import "./editor.css";
 
@@ -89,7 +91,13 @@ function BoundEditor({ handle, mode, placeholder, autoFocus, onOpenCard, extensi
         scrollThreshold: { top: 96, bottom: 120, left: 0, right: 0 },
         handleClickOn: (_view, _pos, node, _nodePos, event) => {
           if (node.type.name !== "cardLink") return false;
-          onOpenCard?.(node.attrs.cardId as string, node.attrs.title as string, toSide(event));
+          const cardId = node.attrs.cardId as string;
+          const state = cardLinkState(cardId, node.attrs.title as string);
+          if (state.missing) {
+            useShell.getState().setNotice(i18n.t("refs.missingHint"));
+            return true;
+          }
+          onOpenCard?.(cardId, state.title, toSide(event));
           return true;
         },
       },

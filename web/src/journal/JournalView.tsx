@@ -18,7 +18,7 @@ import { openTag, TAG_AFTER, TAG_STOP } from "../editor/tag";
 import { toSide, useShell } from "../shell/tabs";
 import { backend } from "../platform";
 import type { DayLine, JournalDay } from "../bindings/commands";
-import { blockCache, linkTitle, titleCache } from "../editor/refs";
+import { blockCache, blockRefState, cardLinkState, titleCache } from "../editor/refs";
 import { openAt } from "../card/reveal";
 import { flashBlock } from "../editor/reveal";
 import { jumpDone, useJournalJump } from "../shell/journalJump";
@@ -441,14 +441,20 @@ function LineParts({ line, onOpenCard }: { line: DayLine; onOpenCard: (id: strin
     <>
       {line.parts.map((p, i) => {
         if (p.card !== undefined) {
-          const title = linkTitle(p.card, p.text ?? "") || "…";
+          const state = cardLinkState(p.card, p.text ?? "");
+          const title = state.title || "…";
           return (
             <span
               key={i}
-              className="card-link"
+              className={`card-link${state.trashed ? " trashed" : ""}${state.missing ? " missing" : ""}`}
+              title={state.trashed ? t("refs.trashedHint") : state.missing ? t("refs.missingHint") : undefined}
               data-card-id={p.card}
               onClick={(e) => {
                 e.stopPropagation();
+                if (state.missing) {
+                  useShell.getState().setNotice(t("refs.missingHint"));
+                  return;
+                }
                 onOpenCard(p.card!, title, toSide(e));
               }}
             >
@@ -457,17 +463,22 @@ function LineParts({ line, onOpenCard }: { line: DayLine; onOpenCard: (id: strin
           );
         }
         if (p.block !== undefined) {
-          const e = blockCache.get(p.block);
+          const s = blockRefState(p.block);
           return (
             <span
               key={i}
-              className={`block-ref${e?.missing ? " missing" : ""}`}
+              className={`block-ref${s?.missing ? " missing" : ""}${s?.trashed ? " trashed" : ""}`}
+              title={s?.trashed ? t("refs.trashedHint") : s?.missing ? t("refs.missingHint") : undefined}
               onClick={(ev) => {
                 ev.stopPropagation();
-                if (e?.cardId) openAt(e.cardId, null, p.block!, toSide(ev));
+                if (s?.missing) {
+                  useShell.getState().setNotice(t("refs.missingHint"));
+                  return;
+                }
+                if (s?.cardId) openAt(s.cardId, null, p.block!, toSide(ev));
               }}
             >
-              {e ? (e.missing ? t("refs.missing") : e.text || t("backlinks.emptyBlock")) : "…"}
+              {s ? (s.missing ? t("refs.missing") : s.text || t("backlinks.emptyBlock")) : "…"}
             </span>
           );
         }

@@ -13,7 +13,7 @@ import { openAt } from "../card/reveal";
 import { toSide } from "../shell/tabs";
 import i18n from "../i18n";
 import { buildDocContent } from "../vendor/loro-prosemirror/tree";
-import { blockCache, linkTitle, titleCache } from "./refs";
+import { blockCache, cardLinkState, titleCache } from "./refs";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -46,11 +46,14 @@ function fillLive(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>("span[data-ref]").forEach((el) => {
     const e = blockCache.get(el.dataset.ref ?? "");
     el.textContent = e ? (e.missing ? i18n.t("refs.missing") : e.text || i18n.t("backlinks.emptyBlock")) : "…";
+    el.classList.toggle("missing", !!e?.missing);
+    el.classList.toggle("trashed", !!e?.deleted);
   });
   root.querySelectorAll<HTMLElement>("[data-embed]").forEach((el) => {
     const bid = el.dataset.embed ?? "";
     const card = el.dataset.embedCard ?? "";
-    const text = bid ? blockCache.get(bid)?.text : card ? linkTitle(card, "") : "";
+    const c = card ? cardLinkState(card, "") : null;
+    const text = bid ? blockCache.get(bid)?.text : c?.title ?? "";
     el.textContent = `↪ ${text || "…"}`;
   });
   root.querySelectorAll<HTMLInputElement>("input").forEach((el) => (el.disabled = true));
@@ -80,13 +83,28 @@ function embedView(editor: Editor, node: PMNode) {
   let gone = false;
 
   const draw = () => {
+    const bState = bid ? blockCache.get(bid) : undefined;
     if (!cardId) {
       head.textContent = "";
-      body.textContent = bid && blockCache.get(bid)?.missing ? i18n.t("refs.missing") : "…";
-      dom.classList.toggle("missing", !!bid && !!blockCache.get(bid)?.missing);
+      body.textContent = bState?.missing ? i18n.t("refs.missing") : "…";
+      dom.classList.toggle("missing", !!bState?.missing);
+      dom.classList.toggle("trashed", false);
+      dom.title = bState?.missing ? i18n.t("refs.missingHint") : "";
       return;
     }
-    head.textContent = linkTitle(cardId, "");
+    const cState = cardLinkState(cardId, "");
+    if (cState.missing) {
+      head.textContent = cState.title;
+      body.textContent = i18n.t("refs.missing");
+      dom.classList.toggle("missing", true);
+      dom.classList.toggle("trashed", false);
+      dom.title = i18n.t("refs.missingHint");
+      return;
+    }
+    const trashed = cState.trashed || Boolean(bState?.deleted);
+    head.textContent = trashed ? `${cState.title} · ${i18n.t("refs.inTrash")}` : cState.title;
+    dom.classList.toggle("trashed", trashed);
+    dom.title = trashed ? i18n.t("refs.trashedHint") : "";
     if (!doc) return;
     const content = embedContent(editor.schema, doc, bid);
     dom.classList.toggle("missing", !content);

@@ -286,9 +286,16 @@ export function memoryBackend(now: () => number = Date.now): Backend {
     },
     blockTexts: async (bids) => {
       const want = new Set(bids);
-      const out: { bid: string; cardId: string; text: string }[] = [];
-      for (const [cid, e] of docs) for (const b of extractIndex(e.doc).blocks) if (want.has(b.bid)) out.push({ bid: b.bid, cardId: cid, text: b.text });
-      return out;
+      const found = new Map<string, { bid: string; cardId: string; text: string; deleted: boolean }>();
+      for (const [cid, e] of docs) {
+        const deleted = readMeta(e.doc).deletedAt !== null;
+        for (const b of extractIndex(e.doc).blocks) {
+          if (!want.has(b.bid)) continue;
+          const prev = found.get(b.bid);
+          if (!prev || (prev.deleted && !deleted)) found.set(b.bid, { bid: b.bid, cardId: cid, text: b.text, deleted });
+        }
+      }
+      return [...found.values()];
     },
     titles: async (ids) => ids.filter((id) => docs.has(id)).map((id) => [id, readMeta(docs.get(id)!.doc).title] as [string, string]),
     getLocalSetting: async <T,>(key: string) => (settings.has(key) ? (structuredClone(settings.get(key)) as T) : null),

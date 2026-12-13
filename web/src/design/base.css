@@ -82,6 +82,7 @@ button {
   outline: none;
 }
 .popup-item[data-highlighted] { background: var(--hover); }
+.popup-item.danger { color: #b5523f; }
 .popup-item .check { margin-left: auto; color: var(--accent); }
 .popup-separator { height: 1px; margin: 4px 0; background: var(--border); }
 

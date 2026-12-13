@@ -4,12 +4,13 @@
 
 import { mergeAttributes, Node } from "@tiptap/core";
 import { cardName, openAt } from "../card/reveal";
-import { toSide } from "../shell/tabs";
+import { isJournalId } from "../docs/ids";
 import { DOC_SAVED } from "../docs/persistence";
 import i18n from "../i18n";
 import { backend } from "../platform";
+import { toSide, useShell } from "../shell/tabs";
 
-type Entry = { text: string; cardId: string | null; missing: boolean };
+type Entry = { text: string; cardId: string | null; missing: boolean; deleted: boolean };
 
 /** One cache per kind; a lookup batches with others made in the same tick. */
 function cache(fetch: (keys: string[]) => Promise<Map<string, Entry>>) {
@@ -24,7 +25,7 @@ function cache(fetch: (keys: string[]) => Promise<Map<string, Entry>>) {
     if (keys.length === 0) return;
     try {
       const got = await fetch(keys);
-      for (const k of keys) values.set(k, got.get(k) ?? { text: "", cardId: null, missing: true });
+      for (const k of keys) values.set(k, got.get(k) ?? { text: "", cardId: null, missing: true, deleted: false });
       listeners.forEach((l) => l());
     } catch {
       // Shown again on the next refresh.
@@ -52,12 +53,12 @@ function cache(fetch: (keys: string[]) => Promise<Map<string, Entry>>) {
 
 export const blockCache = cache(async (bids) => {
   const rows = await backend.blockTexts(bids);
-  return new Map(rows.map((r) => [r.bid, { text: r.text, cardId: r.cardId, missing: false }]));
+  return new Map(rows.map((r) => [r.bid, { text: r.text, cardId: r.cardId, missing: false, deleted: r.deleted }]));
 });
 
 export const titleCache = cache(async (ids) => {
-  const rows = await backend.titles(ids);
-  return new Map(rows.map(([id, title]) => [id, { text: title, cardId: id, missing: false }]));
+  const rows = await backend.cardTexts(ids);
+  return new Map(rows.map((r) => [r.id, { text: r.title, cardId: r.id, missing: false, deleted: r.deleted }]));
 });
 
 if (typeof window !== "undefined") {
@@ -108,14 +109,20 @@ export const BlockRef = Node.create({
       dom.contentEditable = "false";
       const bid = node.attrs.bid as string;
       const draw = () => {
-        const e = blockCache.get(bid);
-        dom.textContent = e ? (e.missing ? i18n.t("refs.missing") : e.text || i18n.t("backlinks.emptyBlock")) : "…";
-        dom.classList.toggle("missing", !!e?.missing);
+        const s = blockRefState(bid);
+        dom.textContent = s ? (s.missing ? i18n.t("refs.missing") : s.text || i18n.t("backlinks.emptyBlock")) : "…";
+        dom.classList.toggle("missing", !!s?.missing);
+        dom.classList.toggle("trashed", !!s?.trashed);
+        dom.title = s?.trashed ? i18n.t("refs.trashedHint") : s?.missing ? i18n.t("refs.missingHint") : "";
       };
       draw();
       const off = blockCache.subscribe(draw);
       dom.addEventListener("click", (ev) => {
         const e = blockCache.get(bid);
+        if (e?.missing) {
+          useShell.getState().setNotice(i18n.t("refs.missingHint"));
+          return;
+        }
         const cardId = e?.cardId ?? (node.attrs.cardId as string | null);
         if (cardId) openAt(cardId, null, bid, toSide(ev));
       });
@@ -132,8 +139,23 @@ export const BlockRef = Node.create({
   },
 });
 
+/** Resolved state for a card link: current title and whether the target is trashed or gone. */
+export function cardLinkState(cardId: string, stored: string): { title: string; trashed: boolean; missing: boolean } {
+  const e = titleCache.get(cardId);
+  return {
+    title: cardName(cardId, e && !e.missing ? e.text : stored),
+    trashed: Boolean(e?.deleted),
+    missing: Boolean(e?.missing) && !isJournalId(cardId),
+  };
+}
+
+/** Resolved state for a block reference. */
+export function blockRefState(bid: string): { text: string; cardId: string | null; trashed: boolean; missing: boolean } | null {
+  const e = blockCache.get(bid);
+  return e ? { text: e.text, cardId: e.cardId, trashed: e.deleted, missing: e.missing } : null;
+}
+
 /** The card name a card link shows: the card's current title. */
 export function linkTitle(cardId: string, stored: string): string {
-  const e = titleCache.get(cardId);
-  return cardName(cardId, e && !e.missing ? e.text : stored);
+  return cardLinkState(cardId, stored).title;
 }

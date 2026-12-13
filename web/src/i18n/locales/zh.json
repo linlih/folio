@@ -185,6 +185,8 @@
     "empty": "回收站是空的",
     "restore": "恢复",
     "moved": "已把“{{title}}”移到回收站",
+    "movedReferenced_one": "已把“{{title}}”移到回收站（仍有 {{count}} 处引用）",
+    "movedReferenced_other": "已把“{{title}}”移到回收站（仍有 {{count}} 处引用）",
     "restored": "已恢复“{{title}}”。",
     "movedMany": "已把 {{count}} 张卡片移到回收站",
     "restoredMany": "已恢复 {{count}} 张卡片。",
@@ -327,6 +329,9 @@
   "refs": {
     "copied": "已复制块引用，粘贴到任意位置即可引用这个块",
     "missing": "（找不到被引用的块）",
+    "inTrash": "在回收站",
+    "trashedHint": "该卡片在回收站中，点击查看或恢复",
+    "missingHint": "该卡片已永久删除",
     "emptyEmbed": "（还没有内容）"
   },
   "capture": {

@@ -137,6 +137,13 @@
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   cursor: pointer;
 }
+.card-link.trashed, .card-link.missing {
+  color: var(--muted);
+  border-bottom: 1px dotted color-mix(in srgb, var(--ink) 28%, transparent);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.card-link.missing { cursor: default; }
 /* A #tag: quieter than a link, a pill so it reads as a label. */
 .tag-pill {
   padding: 0 0.3em;
@@ -443,7 +450,13 @@ li.dragging { opacity: 0.4; }
   cursor: pointer;
 }
 .block-ref:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.block-ref.missing { color: var(--muted); border-bottom-style: dotted; }
+.block-ref.trashed {
+  color: var(--muted);
+  border-bottom-style: dotted;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.block-ref.missing { color: var(--muted); border-bottom-style: dotted; cursor: default; }
 .block-ref.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 
 /* ---- tables (table.ts) ---- */
@@ -532,6 +545,11 @@ li.dragging { opacity: 0.4; }
 .block-embed:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .block-embed.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 .block-embed.missing { color: var(--muted); }
+.block-embed.trashed {
+  opacity: 0.72;
+  border-left-color: color-mix(in srgb, var(--ink) 25%, transparent);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
 .block-embed-source { display: block; margin-bottom: 2px; color: var(--muted); font: 12px/1.6 var(--font-ui); }
 .block-embed-source:empty { display: none; }
 .block-embed-body { display: block; }

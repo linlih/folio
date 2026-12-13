@@ -7,6 +7,8 @@ import { bodyLines, initCard } from "../src/docs/card";
 import { DocHub } from "../src/docs/hub";
 import { extractIndex } from "../src/docs/index";
 import { _test as pasteTest } from "../src/editor/pasteIds";
+import { blockCache, blockRefState, cardLinkState, titleCache } from "../src/editor/refs";
+import { backend as sharedBackend } from "../src/platform";
 import { memoryBackend, MEMORY_API_PEER, MEMORY_FRONTEND_PEER } from "../src/platform/memory";
 import { snippet } from "../src/search/SearchPalette";
 import { bind, device, outline, settle } from "./helpers";
@@ -130,5 +132,34 @@ describe("quick capture", () => {
     expect(outline(editor)).toEqual(['[ ] buy "milk" & eggs']);
     const rows = await backend.tasks(false);
     expect(rows.map((r) => [r.cardId, r.text, r.scheduled])).toEqual([["journal:2026-11-20", 'buy "milk" & eggs', "2026-11-20"]]);
+  });
+
+  it("tracks trashed and permanently missing states on card links and block references", async () => {
+    const { vi } = await import("vitest");
+    const mem = memoryBackend();
+    const target = await editorCard(mem, "核心卡片", "<p data-bid='ref-1'>重要论点</p>");
+    expect((await mem.blockTexts(["ref-1"]))[0].deleted).toBe(false);
+    await mem.trashCard(target.id);
+    expect((await mem.cardTexts([target.id]))[0].deleted).toBe(true);
+    expect((await mem.blockTexts(["ref-1"]))[0].deleted).toBe(true);
+
+    vi.spyOn(sharedBackend, "cardTexts").mockImplementation(mem.cardTexts);
+    vi.spyOn(sharedBackend, "blockTexts").mockImplementation(mem.blockTexts);
+
+    // Prime caches for trashed card, permanently gone card, and uncreated journal day.
+    cardLinkState(target.id, "核心卡片");
+    cardLinkState("gone-card", "已删卡片");
+    cardLinkState("journal:2026-12-13", "");
+    blockRefState("ref-1");
+    blockRefState("gone-bid");
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(cardLinkState(target.id, "")).toEqual({ title: "核心卡片", trashed: true, missing: false });
+    expect(cardLinkState("gone-card", "已删卡片")).toEqual({ title: "已删卡片", trashed: false, missing: true });
+    expect(cardLinkState("journal:2026-12-13", "").missing).toBe(false);
+    expect(blockRefState("ref-1")).toEqual({ text: "重要论点", cardId: target.id, trashed: true, missing: false });
+    expect(blockRefState("gone-bid")).toEqual({ text: "", cardId: null, trashed: false, missing: true });
+    titleCache.refresh();
+    blockCache.refresh();
   });
 });

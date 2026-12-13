@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from "@tiptap/core";
-import { linkTitle, titleCache } from "./refs";
+import i18n from "../i18n";
+import { cardLinkState, titleCache } from "./refs";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -39,8 +40,15 @@ export const CardLink = Node.create({
       const dom = document.createElement("span");
       dom.className = "card-link";
       dom.contentEditable = "false";
-      dom.dataset.cardId = node.attrs.cardId as string;
-      const draw = () => (dom.textContent = linkTitle(node.attrs.cardId as string, node.attrs.title as string) || "…");
+      const cardId = node.attrs.cardId as string;
+      dom.dataset.cardId = cardId;
+      const draw = () => {
+        const s = cardLinkState(cardId, node.attrs.title as string);
+        dom.textContent = s.title || "…";
+        dom.classList.toggle("trashed", s.trashed);
+        dom.classList.toggle("missing", s.missing);
+        dom.title = s.trashed ? i18n.t("refs.trashedHint") : s.missing ? i18n.t("refs.missingHint") : "";
+      };
       draw();
       const off = titleCache.subscribe(draw);
       return { dom, destroy: off, ignoreMutation: () => true };
