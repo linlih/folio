@@ -269,4 +269,63 @@ describe("split view", () => {
       expect(pane(1).active).toBe("card:a");
     });
   });
+
+  describe("navigation history", () => {
+    it("goes back and forward across card jumps without duplicating same-tab opens", () => {
+      const { open, goBack, goForward } = useShell.getState();
+      open({ kind: "card", cardId: "a" }, "A");
+      open({ kind: "card", cardId: "a" }, "A"); // same tab again (e.g. TOC heading)
+      open({ kind: "card", cardId: "b" }, "B");
+      expect(focused().active).toBe("card:b");
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("card:a");
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("library");
+      expect(goBack()).toBe(false);
+      expect(goForward()).toBe(true);
+      expect(focused().active).toBe("card:a");
+      // New jump clears forward history.
+      open({ kind: "card", cardId: "c" }, "C");
+      expect(goForward()).toBe(false);
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("card:a");
+    });
+
+    it("reopens a closed previous card when going back", () => {
+      const { open, close, goBack } = useShell.getState();
+      open({ kind: "card", cardId: "a" }, "A");
+      open({ kind: "card", cardId: "b" }, "B");
+      close("card:a");
+      expect(keys()).toEqual(["library", "card:b"]);
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("card:a");
+      expect(keys()).toContain("card:a");
+    });
+
+    it("restores the open library topic and removes trashed cards from history", () => {
+      const { openTopic, open, forgetCard, goBack, goForward } = useShell.getState();
+      openTopic("topic-1");
+      open({ kind: "card", cardId: "a" }, "A");
+      open({ kind: "card", cardId: "b" }, "B");
+      forgetCard("a");
+      expect(focused().active).toBe("card:b");
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("library");
+      expect(useShell.getState().libraryTopic).toBe("topic-1");
+      expect(goForward()).toBe(true);
+      expect(focused().active).toBe("card:b");
+    });
+
+    it("marks a journal day opened via link from a card as returnable", () => {
+      const { open, goBack } = useShell.getState();
+      open({ kind: "card", cardId: "a" }, "A");
+      open({ kind: "card", cardId: "journal:2026-12-13" });
+      const s = useShell.getState();
+      expect(focused().active).toBe("journal");
+      expect(s.linkedRoot[focused().id]).toBe("journal");
+      expect(goBack()).toBe(true);
+      expect(focused().active).toBe("card:a");
+      expect(useShell.getState().linkedRoot[focused().id]).toBeNull();
+    });
+  });
 });

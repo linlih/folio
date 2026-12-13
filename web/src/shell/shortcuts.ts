@@ -54,6 +54,8 @@ export const togglePanel = () => {
 
 /** The assistant: ⌘J. */
 export const CHAT_COMBO = "Mod+J";
+export const BACK_COMBO = "Mod+[";
+export const FORWARD_COMBO = "Mod+]";
 
 export const toggleChat = () => {
   const s = useShell.getState();
@@ -84,6 +86,22 @@ export const GLOBAL_SHORTCUTS: Global[] = [
   { combo: "Ctrl+Shift+Tab", label: "prevTab", match: (e) => e.ctrlKey && !e.metaKey && e.shiftKey && e.key === "Tab", run: () => cycleTab(-1) },
   { combo: "Mod+Shift+]", label: "nextTab", match: (e, m) => m && plain(e) && e.shiftKey && e.code === "BracketRight", run: () => cycleTab(1) },
   { combo: "Mod+Shift+[", label: "prevTab", match: (e, m) => m && plain(e) && e.shiftKey && e.code === "BracketLeft", run: () => cycleTab(-1) },
+  {
+    combo: BACK_COMBO,
+    label: "back",
+    match: (e, m) => (m && plain(e) && !e.shiftKey && e.code === "BracketLeft") || (!isMac && !m && e.altKey && !e.shiftKey && e.key === "ArrowLeft"),
+    run: () => {
+      useShell.getState().goBack();
+    },
+  },
+  {
+    combo: FORWARD_COMBO,
+    label: "forward",
+    match: (e, m) => (m && plain(e) && !e.shiftKey && e.code === "BracketRight") || (!isMac && !m && e.altKey && !e.shiftKey && e.key === "ArrowRight"),
+    run: () => {
+      useShell.getState().goForward();
+    },
+  },
   { combo: "Mod+\\", label: "split", match: (e, m) => m && plain(e) && !e.shiftKey && (e.key === "\\" || e.code === "Backslash"), run: () => useShell.getState().toggleSplit() },
   {
     combo: SIDEBAR_COMBO,
@@ -131,6 +149,8 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
   {
     title: "tabs",
     items: [
+      [BACK_COMBO, "back"],
+      [FORWARD_COMBO, "forward"],
       ["Mod+W", "closeTab"],
       ["Ctrl+Tab", "nextTab"],
       ["Ctrl+Shift+Tab", "prevTab"],

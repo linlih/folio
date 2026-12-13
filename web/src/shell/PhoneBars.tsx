@@ -8,7 +8,7 @@ import { openQuickCapture } from "../capture/QuickCapture";
 import { useTopics } from "../docs/topics";
 import { addFiles, pickFiles } from "../editor/assets";
 import { useTabLabel } from "./TabBar";
-import { focusedPane, useShell, type Pane, type TabTarget } from "./tabs";
+import { backEntry, focusedPane, useShell, type NavEntry, type Pane, type TabTarget } from "./tabs";
 import "./phone.css";
 
 /** The pages the bottom bar leads to; everything else is opened from them. */
@@ -18,31 +18,19 @@ const isRoot = (kind: TabTarget["kind"]) => ROOTS.includes(kind);
  *  only this many are kept, the longest unused closing first. */
 const KEEP_TABS = 8;
 
-/** Where each pane has been, newest last: Back returns along it. */
-const visited = new Map<string, string[]>();
-
-function useHistory(pane: Pane) {
+function useKeepTabs(pane: Pane) {
   useEffect(() => {
-    const list = (visited.get(pane.id) ?? []).filter((k) => k !== pane.active && pane.tabs.some((t) => t.key === k));
-    list.push(pane.active);
-    visited.set(pane.id, list);
-    // Too many tabs open: close the ones not used for longest.
+    const back = useShell.getState().history[pane.id]?.back ?? [];
     const extra = pane.tabs.filter((t) => !isRoot(t.target.kind) && t.key !== pane.active);
     if (pane.tabs.length > KEEP_TABS) {
-      const order = (k: string) => list.indexOf(k);
+      const order = (k: string) => {
+        for (let i = back.length - 1; i >= 0; i--) if (back[i].key === k) return i;
+        return -1;
+      };
       const close = useShell.getState().close;
       for (const t of extra.sort((a, b) => order(a.key) - order(b.key)).slice(0, pane.tabs.length - KEEP_TABS)) close(t.key, pane.id);
     }
   }, [pane]);
-}
-
-/** Back: closes this page and shows the one before it. */
-function goBack(pane: Pane) {
-  const s = useShell.getState();
-  const list = (visited.get(pane.id) ?? []).filter((k) => k !== pane.active && pane.tabs.some((t) => t.key === k));
-  const previous = list.at(-1);
-  s.close(pane.active, pane.id);
-  if (previous) s.activate(previous, pane.id);
 }
 
 /** A topic of the card library is open in `pane`: the one it is in. */
@@ -54,17 +42,27 @@ function topicUp(pane: Pane): { parent: string | null } | null {
 }
 
 /** The top bar's Back, for Android's Back too (androidBack.ts). False on a
- *  page of the bottom bar, where there is nowhere to go back to. */
+ *  page of the bottom bar, unless entered by following a link from a card. */
 export function goBackFrom(pane: Pane): boolean {
+  const s = useShell.getState();
+  const tab = pane.tabs.find((x) => x.key === pane.active);
+  if (!tab) return false;
   const up = topicUp(pane);
   if (up) {
-    useShell.getState().setLibraryTopic(up.parent);
+    if (backEntry(s, pane.id)?.target.kind === "library") return s.goBack(pane.id);
+    s.setLibraryTopic(up.parent, false);
     return true;
   }
-  const tab = pane.tabs.find((x) => x.key === pane.active);
-  if (!tab || isRoot(tab.target.kind)) return false;
-  goBack(pane);
-  return true;
+  if (isRoot(tab.target.kind)) {
+    if (s.linkedRoot[pane.id] === pane.active && s.goBack(pane.id)) return true;
+    return false;
+  }
+  if (s.goBack(pane.id, { closeCurrent: true })) return true;
+  if (pane.tabs.length > 1) {
+    s.close(pane.active, pane.id);
+    return true;
+  }
+  return false;
 }
 
 /** The bar at the top of a pane on a phone, in place of the tab bar:
@@ -85,16 +83,19 @@ export function PhoneTopBar({ pane }: { pane: Pane }) {
   const { t } = useTranslation();
   const label = useTabLabel();
   const setDialog = useShell((s) => s.setDialog);
-  useHistory(pane);
+  const backItem = useShell((s) => backEntry(s, pane.id));
+  const linkedHere = useShell((s) => s.linkedRoot[pane.id] === pane.active);
+  useKeepTabs(pane);
   const tab = pane.tabs.find((x) => x.key === pane.active);
   if (!tab) return null;
   // Inside a topic too the library keeps this bar: the topic's own "‹",
   // on the page, leads up (library/TopicGrid.tsx).
   const root = isRoot(tab.target.kind);
+  const showBack = !root || (linkedHere && !!backItem);
   const back = () => goBackFrom(pane);
   return (
-    <header className={`phone-top${root ? " root" : ""}`}>
-      {!root && (
+    <header className={`phone-top${root && !showBack ? " root" : ""}`}>
+      {showBack && (
         <button className="icon-button phone-back" aria-label={t("phone.back")} title={t("phone.back")} onClick={back}>
           <ChevronLeft size={20} />
         </button>
@@ -123,14 +124,13 @@ export function PhoneTopBar({ pane }: { pane: Pane }) {
 
 /** The section a page belongs to: its own kind, or the last section page
  *  visited before it (a card opened from the journal is in the journal). */
-function section(pane: Pane): TabTarget["kind"] | null {
+function section(pane: Pane, back: NavEntry[]): TabTarget["kind"] | null {
   const kindOf = (key: string) => pane.tabs.find((t) => t.key === key)?.target.kind;
   const active = kindOf(pane.active);
   if (active && isRoot(active)) return active;
-  const list = visited.get(pane.id) ?? [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const k = kindOf(list[i]);
-    if (k && isRoot(k)) return k;
+  for (let i = back.length - 1; i >= 0; i--) {
+    const k = back[i].target.kind;
+    if (isRoot(k)) return k;
   }
   return active === "board" ? "boards" : null;
 }
@@ -141,8 +141,9 @@ function section(pane: Pane): TabTarget["kind"] | null {
 export function PhoneNav() {
   const { t } = useTranslation();
   const pane = useShell(focusedPane);
+  const back = useShell((s) => s.history[pane.id]?.back ?? []);
   const open = useShell((s) => s.open);
-  const current = section(pane);
+  const current = section(pane, back);
   const activeKind = pane.tabs.find((x) => x.key === pane.active)?.target.kind;
   const inboxCount = useInboxCount((s) => s.count);
   const items: { kind: TabTarget["kind"]; label: string; icon: React.ReactNode }[] = [
@@ -176,7 +177,7 @@ export function PhoneNav() {
             aria-current={current === it.kind ? "page" : undefined}
             onClick={() => {
               // The card library means its home, not the topic last shown.
-              if (it.kind === "library") useShell.getState().setLibraryTopic(null);
+              if (it.kind === "library") useShell.getState().setLibraryTopic(null, false);
               open({ kind: it.kind } as TabTarget);
             }}
           >

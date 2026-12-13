@@ -106,13 +106,23 @@ body.resizing { cursor: col-resize; user-select: none; }
 .main[data-panes="2"] .pane:not(.focused) .tab[aria-selected="true"] { background: var(--hover); color: var(--secondary); }
 .tabbar {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   padding: 6px 10px;
   border-bottom: 1px solid transparent;
   transition: border-color 0.15s;
+  color: var(--secondary);
+}
+.tabbar-nav { display: flex; flex: none; align-items: center; gap: 2px; }
+.tabbar-nav .icon-button:not(.show-sidebar) { width: 26px; height: 26px; }
+.tabbar-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  color: var(--secondary);
 }
 .pane.scrolled > .tabbar { border-bottom-color: var(--border); }
 .tab {
@@ -128,9 +138,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tab[aria-selected="true"] { background: var(--selected); color: var(--text); }
 .tab-title { overflow: hidden; text-overflow: ellipsis; }
 .tab-close { width: 20px; height: 20px; opacity: 0; }
-/* Over the tabs that do not fit, which slide under it (fading out) rather
-   than showing through the buttons. */
-.tabbar-actions { display: flex; flex: none; align-items: center; gap: 2px; margin: 0 -10px 0 auto; padding: 0 10px 0 20px; position: sticky; right: -10px; background: linear-gradient(to right, transparent, var(--bg) 16px); }
+.tabbar-actions { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
 .tabbar-actions .icon-button { width: 26px; height: 26px; }
 /* ---- title bar drawn by the app (macOS desktop, main.tsx) ----
    The sidebar's top row holds the traffic lights; each pane's tab bar is

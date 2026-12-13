@@ -25,7 +25,7 @@ export function openAt(cardId: string, title: string | null, bid?: string | null
   const shell = useShell.getState();
   // A journal day: the journal, at that day and block (shell/journalJump.ts).
   if (isJournalId(cardId)) {
-    shell.open({ kind: "journal" }, null, side);
+    shell.open({ kind: "journal" }, null, side, { fromLink: true });
     jumpToDay(journalDate(cardId), bid ?? null);
     return;
   }

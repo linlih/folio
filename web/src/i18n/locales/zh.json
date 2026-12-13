@@ -111,6 +111,10 @@
     "backToToday": "回到今天"
   },
   "tabs": {
+    "back": "返回",
+    "backTo": "返回「{{title}}」",
+    "forward": "前进",
+    "forwardTo": "前进到「{{title}}」",
     "close": "关闭标签页",
     "openOther": "在另一侧打开",
     "moveOther": "移到另一侧",
@@ -425,6 +429,8 @@
     "journal": "日记",
     "library": "卡片库",
     "help": "快捷键一览",
+    "back": "返回上一页",
+    "forward": "前进下一页",
     "closeTab": "关闭标签页",
     "nextTab": "下一个标签页",
     "prevTab": "上一个标签页",

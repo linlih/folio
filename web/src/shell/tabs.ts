@@ -38,7 +38,26 @@ export function tabKey(target: TabTarget): string {
 /** Shift+click opens in the other pane (Logseq's Shift+click to the side). */
 export const toSide = (e: { shiftKey: boolean }) => e.shiftKey;
 
+export interface NavEntry {
+  key: string;
+  target: TabTarget;
+  title: string | null;
+  /** Topic open in the Library when leaving/visiting the library tab. */
+  libraryTopic?: string | null;
+}
+
+export interface PaneHistory {
+  back: NavEntry[];
+  forward: NavEntry[];
+}
+
+export interface OpenOptions {
+  /** Jumped here from a link inside content (keeps Phone Back visible even on a root page like Journal). */
+  fromLink?: boolean;
+}
+
 const RECENT_LIMIT = 8;
+const HISTORY_LIMIT = 50;
 /** Two panes for now; the list leaves room for more columns later. */
 const MAX_PANES = 2;
 export const DEFAULT_SPLIT = 0.5;
@@ -69,9 +88,13 @@ interface ShellState {
   setChatOpen(open: boolean): void;
   /** The topic the card library shows (§4.7); null for all cards. */
   libraryTopic: string | null;
-  setLibraryTopic(topic: string | null): void;
+  setLibraryTopic(topic: string | null, record?: boolean): void;
   /** Opens the card library on a topic. */
   openTopic(topic: string, side?: boolean): void;
+  /** Per-pane back/forward history stacks. */
+  history: Record<string, PaneHistory>;
+  /** Root tab key entered via a content link on each pane (for Phone Back). */
+  linkedRoot: Record<string, string | null>;
   /** The global search palette (Cmd+K). */
   searchOpen: boolean;
   setSearchOpen(open: boolean): void;
@@ -81,7 +104,11 @@ interface ShellState {
   /** Opens in the focused pane, or with `side` in the other one (made if
    *  needed). Switches to the tab if that pane has it already (§0.2); the
    *  same card may be open in both panes. The pane opened in gets focus. */
-  open(target: TabTarget, title?: string | null, side?: boolean): void;
+  open(target: TabTarget, title?: string | null, side?: boolean, options?: OpenOptions): void;
+  /** Goes back one step in `pane` (focused pane by default). Returns true if it moved. */
+  goBack(pane?: string, options?: { closeCurrent?: boolean }): boolean;
+  /** Goes forward one step in `pane` (focused pane by default). Returns true if it moved. */
+  goForward(pane?: string): boolean;
   /** Closes a tab (in the focused pane by default). A pane whose last tab
    *  closes goes away, unless it is the only one. */
   close(key: string, pane?: string): void;
@@ -162,6 +189,79 @@ function tidy(panes: Pane[], focused: string): { panes: Pane[]; focused: string 
 
 const replace = (panes: Pane[], pane: Pane) => panes.map((p) => (p.id === pane.id ? pane : p));
 
+const entryOf = (pane: Pane, libraryTopic: string | null): NavEntry | null => {
+  const tab = pane.tabs.find((t) => t.key === pane.active);
+  if (!tab) return null;
+  return {
+    key: tab.key,
+    target: tab.target,
+    title: tab.title,
+    ...(tab.target.kind === "library" ? { libraryTopic } : {}),
+  };
+};
+
+const sameEntry = (a: NavEntry | undefined, b: NavEntry) =>
+  !!a && a.key === b.key && (b.target.kind !== "library" || (a.libraryTopic ?? null) === (b.libraryTopic ?? null));
+
+const pushNav = (list: NavEntry[], entry: NavEntry) => (sameEntry(list.at(-1), entry) ? list : [...list, entry].slice(-HISTORY_LIMIT));
+
+function recordStep(history: Record<string, PaneHistory>, pane: Pane, nextKey: string, nextKind: TabTarget["kind"], curTopic: string | null, nextTopic: string | null): Record<string, PaneHistory> {
+  const prev = entryOf(pane, curTopic);
+  if (!prev) return history;
+  if (prev.key === nextKey && (nextKind !== "library" || curTopic === nextTopic)) return history;
+  const h = history[pane.id] ?? { back: [], forward: [] };
+  return { ...history, [pane.id]: { back: pushNav(h.back, prev), forward: [] } };
+}
+
+function pruneMap<T>(map: Record<string, T>, panes: Pane[]): Record<string, T> {
+  const live = new Set(panes.map((p) => p.id));
+  const out: Record<string, T> = {};
+  for (const [id, v] of Object.entries(map)) if (live.has(id)) out[id] = v;
+  return out;
+}
+
+function dropKey(entries: NavEntry[], key: string): NavEntry[] {
+  const out: NavEntry[] = [];
+  for (const e of entries) {
+    if (e.key !== key && !sameEntry(out.at(-1), e)) out.push(e);
+  }
+  return out;
+}
+
+function stepHistory(s: ShellState, dir: "back" | "forward", paneId?: string, closeCurrent = false): Partial<ShellState> | null {
+  const pane = paneId ? s.panes.find((p) => p.id === paneId) : focusedPane(s);
+  if (!pane) return null;
+  const h = s.history[pane.id];
+  const src = dir === "back" ? h?.back : h?.forward;
+  const dst = dir === "back" ? h?.forward : h?.back;
+  if (!h || !src?.length || !dst) return null;
+  const dest = src[src.length - 1];
+  const restSrc = src.slice(0, -1);
+  const cur = entryOf(pane, s.libraryTopic);
+  const closeCur = Boolean(closeCurrent && cur && cur.key !== dest.key && !SINGLE.has(cur.target.kind));
+  const nextDst = !closeCur && cur && !sameEntry(cur, dest) ? pushNav(dst, cur) : dst;
+  const holder = SINGLE.has(dest.target.kind) ? s.panes.find((p) => p.tabs.some((t) => t.key === dest.key)) : undefined;
+  let panes = s.panes;
+  let nextFocused = pane.id;
+  if (holder && holder.id !== pane.id) {
+    if (closeCur && cur) panes = replace(panes, withoutTab(pane, cur.key));
+    panes = replace(panes, { ...holder, active: dest.key });
+    nextFocused = holder.id;
+  } else {
+    let nextPane = withTab(pane, { key: dest.key, target: dest.target, title: dest.title });
+    if (closeCur && cur) nextPane = { ...withoutTab(nextPane, cur.key), active: dest.key };
+    panes = replace(panes, nextPane);
+  }
+  const t = tidy(panes, nextFocused);
+  const nextPaneHistory: PaneHistory = dir === "back" ? { back: restSrc, forward: nextDst } : { back: nextDst, forward: restSrc };
+  return {
+    ...t,
+    libraryTopic: dest.target.kind === "library" && dest.libraryTopic !== undefined ? dest.libraryTopic : s.libraryTopic,
+    history: pruneMap({ ...s.history, [pane.id]: nextPaneHistory }, t.panes),
+    linkedRoot: pruneMap({ ...s.linkedRoot, [pane.id]: null }, t.panes),
+  };
+}
+
 /** Pages that exist once in the window: the card library in both panes
  *  would only show the same list twice. Opening one goes to where it is. */
 export const SINGLE: ReadonlySet<TabTarget["kind"]> = new Set(["library", "boards"]);
@@ -173,6 +273,8 @@ export const useShell = create<ShellState>((set) => {
     focused: initial.id,
     split: DEFAULT_SPLIT,
     recent: [],
+    history: {},
+    linkedRoot: {},
     notice: null,
     noticeUndo: false,
     noticeAction: null,
@@ -183,22 +285,50 @@ export const useShell = create<ShellState>((set) => {
     chatOpen: false,
     setChatOpen: (chatOpen) => set(chatOpen ? { chatOpen, panelOpen: false } : { chatOpen }),
     libraryTopic: null,
-    setLibraryTopic: (libraryTopic) => set({ libraryTopic }),
-    openTopic: (topic, side = false) => {
-      set({ libraryTopic: topic });
-      useShell.getState().open({ kind: "library" }, null, side);
-    },
+    setLibraryTopic: (libraryTopic, record = true) =>
+      set((s) => {
+        if (!record || s.libraryTopic === libraryTopic) return s.libraryTopic === libraryTopic ? s : { libraryTopic };
+        const pane = focusedPane(s);
+        if (pane?.active !== "library") return { libraryTopic };
+        return {
+          libraryTopic,
+          history: recordStep(s.history, pane, "library", "library", s.libraryTopic, libraryTopic),
+        };
+      }),
+    openTopic: (topic, side = false) =>
+      set((s) => {
+        let panes = s.panes;
+        let pane = panes.find((p) => p.id === s.focused) ?? panes[0];
+        const holder = panes.find((p) => p.tabs.some((t) => t.key === "library"));
+        if (holder && side && holder.id === pane.id) {
+          const tab = holder.tabs.find((t) => t.key === "library")!;
+          const { panes: withOther, other } = otherPane(panes, holder.id);
+          if (other.id !== holder.id) {
+            const history = recordStep(s.history, other, "library", "library", s.libraryTopic, topic);
+            const moved = replace(replace(withOther, withoutTab(holder, "library")), withTab(other, tab));
+            const t = tidy(moved, other.id);
+            return { ...t, libraryTopic: topic, history: pruneMap(history, t.panes), linkedRoot: pruneMap({ ...s.linkedRoot, [other.id]: null }, t.panes) };
+          }
+        }
+        if (holder) pane = holder;
+        else if (side) ({ panes, other: pane } = otherPane(panes, pane.id));
+        const history = recordStep(s.history, pane, "library", "library", s.libraryTopic, topic);
+        const next = withTab(pane, { key: "library", target: { kind: "library" }, title: null });
+        return { panes: replace(panes, next), focused: next.id, libraryTopic: topic, history, linkedRoot: { ...s.linkedRoot, [next.id]: null } };
+      }),
     searchOpen: false,
     setSearchOpen: (searchOpen) => set({ searchOpen }),
     dialog: null,
     setDialog: (dialog) => set({ dialog }),
 
-    open: (target, title = null, side = false) => {
+    open: (target, title = null, side = false, options) => {
       // A journal day opens in the journal, at that day.
+      let fromLink = Boolean(options?.fromLink);
       if (target.kind === "card" && isJournalId(target.cardId)) {
         jumpToDay(journalDate(target.cardId));
         target = { kind: "journal" };
         title = null;
+        fromLink = true;
       }
       set((s) => {
         const recent =
@@ -215,15 +345,19 @@ export const useShell = create<ShellState>((set) => {
           const tab = holder.tabs.find((t) => t.key === key)!;
           const { panes: withOther, other } = otherPane(panes, holder.id);
           if (other.id !== holder.id) {
+            const history = recordStep(s.history, other, key, target.kind, s.libraryTopic, s.libraryTopic);
             const moved = replace(replace(withOther, withoutTab(holder, key)), withTab(other, tab));
             const t = tidy(moved, other.id);
-            return { ...t, recent };
+            return { ...t, recent, history: pruneMap(history, t.panes), linkedRoot: pruneMap({ ...s.linkedRoot, [other.id]: null }, t.panes) };
           }
         }
         if (holder) pane = holder;
         else if (side) ({ panes, other: pane } = otherPane(panes, pane.id));
+        const prevKind = pane.tabs.find((t) => t.key === pane.active)?.target.kind;
+        const linked = fromLink && prevKind && (prevKind === "card" || prevKind === "tag" || prevKind === "board" || prevKind === "trash") && key !== pane.active ? key : null;
+        const history = recordStep(s.history, pane, key, target.kind, s.libraryTopic, s.libraryTopic);
         const next = withTab(pane, { key, target, title });
-        return { panes: replace(panes, next), focused: next.id, recent };
+        return { panes: replace(panes, next), focused: next.id, recent, history, linkedRoot: { ...s.linkedRoot, [next.id]: linked } };
       });
     },
 
@@ -231,14 +365,60 @@ export const useShell = create<ShellState>((set) => {
       set((s) => {
         const id = paneId ?? s.focused;
         const panes = s.panes.map((p) => (p.id === id ? withoutTab(p, key) : p));
-        return tidy(panes, s.focused);
+        const t = tidy(panes, s.focused);
+        let history = pruneMap(s.history, t.panes);
+        const closedPane = t.panes.find((p) => p.id === id);
+        const nextCur = closedPane ? entryOf(closedPane, s.libraryTopic) : null;
+        if (nextCur && history[id]) {
+          let back = history[id].back;
+          while (back.length && sameEntry(back[back.length - 1], nextCur)) back = back.slice(0, -1);
+          let forward = history[id].forward;
+          while (forward.length && sameEntry(forward[forward.length - 1], nextCur)) forward = forward.slice(0, -1);
+          history = { ...history, [id]: { back, forward } };
+        }
+        return {
+          ...t,
+          history,
+          linkedRoot: pruneMap(s.linkedRoot[id] === key ? { ...s.linkedRoot, [id]: null } : s.linkedRoot, t.panes),
+        };
       }),
 
     activate: (key, paneId) =>
       set((s) => {
         const id = paneId ?? s.focused;
-        return { panes: s.panes.map((p) => (p.id === id ? { ...p, active: key } : p)), focused: id };
+        const pane = s.panes.find((p) => p.id === id);
+        if (!pane) return s;
+        if (pane.active === key) return s.focused === id ? s : { focused: id };
+        const history = recordStep(s.history, pane, key, pane.tabs.find((t) => t.key === key)?.target.kind ?? "card", s.libraryTopic, s.libraryTopic);
+        return {
+          panes: s.panes.map((p) => (p.id === id ? { ...p, active: key } : p)),
+          focused: id,
+          history,
+          linkedRoot: { ...s.linkedRoot, [id]: null },
+        };
       }),
+
+    goBack: (paneId, options) => {
+      let moved = false;
+      set((s) => {
+        const res = stepHistory(s, "back", paneId, Boolean(options?.closeCurrent));
+        if (!res) return s;
+        moved = true;
+        return res;
+      });
+      return moved;
+    },
+
+    goForward: (paneId) => {
+      let moved = false;
+      set((s) => {
+        const res = stepHistory(s, "forward", paneId, false);
+        if (!res) return s;
+        moved = true;
+        return res;
+      });
+      return moved;
+    },
 
     focusPane: (focused) => set((s) => (s.focused === focused ? s : { focused })),
 
@@ -250,7 +430,8 @@ export const useShell = create<ShellState>((set) => {
         const { panes, other } = otherPane(s.panes, from.id);
         if (other.id === from.id) return s;
         const moved = replace(replace(panes, withoutTab(from, key)), withTab(other, tab));
-        return tidy(moved, other.id);
+        const t = tidy(moved, other.id);
+        return { ...t, history: pruneMap(s.history, t.panes), linkedRoot: pruneMap(s.linkedRoot, t.panes) };
       }),
 
     moveTab: (key, fromId, to) =>
@@ -273,7 +454,8 @@ export const useShell = create<ShellState>((set) => {
         at = Math.max(0, Math.min(at, others.length));
         const placed: Pane = { ...dest, tabs: [...others.slice(0, at), tab, ...others.slice(at)], active: key };
         const panes = dest.id === from.id ? replace(s.panes, placed) : replace(replace(s.panes, withoutTab(from, key)), placed);
-        return tidy(panes, dest.id);
+        const t = tidy(panes, dest.id);
+        return { ...t, history: pruneMap(s.history, t.panes), linkedRoot: pruneMap(s.linkedRoot, t.panes) };
       }),
 
     toggleSplit: () =>
@@ -283,7 +465,8 @@ export const useShell = create<ShellState>((set) => {
           const [first, ...rest] = s.panes;
           const joined = rest.reduce((p, r) => r.tabs.reduce((acc, t) => (acc.tabs.some((x) => x.key === t.key) ? acc : { ...acc, tabs: [...acc.tabs, t] }), p), first);
           const focusedPane = s.panes.find((p) => p.id === s.focused)!;
-          return { panes: [{ ...joined, active: focusedPane.active }], focused: first.id };
+          const panes = [{ ...joined, active: focusedPane.active }];
+          return { panes, focused: first.id, history: pruneMap(s.history, panes), linkedRoot: pruneMap(s.linkedRoot, panes) };
         }
         const pane = s.panes[0];
         let tab = pane.tabs.find((t) => t.key === pane.active) ?? pane.tabs[0];
@@ -301,15 +484,31 @@ export const useShell = create<ShellState>((set) => {
     setSplit: (fraction) => set({ split: Math.min(0.8, Math.max(0.2, fraction)) }),
 
     renameCard: (cardId, title) =>
-      set((s) => ({
-        panes: s.panes.map((p) => ({ ...p, tabs: p.tabs.map((t) => (t.key === `card:${cardId}` ? { ...t, title } : t)) })),
-        recent: s.recent.map((r) => (r.cardId === cardId ? { ...r, title } : r)),
-      })),
+      set((s) => {
+        const key = `card:${cardId}`;
+        const history: Record<string, PaneHistory> = {};
+        for (const [id, h] of Object.entries(s.history)) {
+          history[id] = {
+            back: h.back.map((e) => (e.key === key ? { ...e, title } : e)),
+            forward: h.forward.map((e) => (e.key === key ? { ...e, title } : e)),
+          };
+        }
+        return {
+          panes: s.panes.map((p) => ({ ...p, tabs: p.tabs.map((t) => (t.key === key ? { ...t, title } : t)) })),
+          recent: s.recent.map((r) => (r.cardId === cardId ? { ...r, title } : r)),
+          history,
+        };
+      }),
 
     forgetCard: (cardId) =>
       set((s) => {
         const key = `card:${cardId}`;
-        return { ...tidy(s.panes.map((p) => withoutTab(p, key)), s.focused), recent: s.recent.filter((r) => r.cardId !== cardId) };
+        const t = tidy(s.panes.map((p) => withoutTab(p, key)), s.focused);
+        const history: Record<string, PaneHistory> = {};
+        for (const [id, h] of Object.entries(pruneMap(s.history, t.panes))) {
+          history[id] = { back: dropKey(h.back, key), forward: dropKey(h.forward, key) };
+        }
+        return { ...t, recent: s.recent.filter((r) => r.cardId !== cardId), history, linkedRoot: pruneMap(s.linkedRoot, t.panes) };
       }),
 
     renameTag: (from, to) =>
@@ -324,7 +523,12 @@ export const useShell = create<ShellState>((set) => {
           }
           return { ...p, tabs: p.tabs.map((t) => (t.key === old ? tab : t)), active: p.active === old ? tab.key : p.active };
         });
-        return { panes };
+        const mapEntry = (e: NavEntry): NavEntry => (e.key === old ? { ...e, key: tab.key, target: tab.target } : e);
+        const history: Record<string, PaneHistory> = {};
+        for (const [id, h] of Object.entries(s.history)) {
+          history[id] = { back: h.back.map(mapEntry), forward: h.forward.map(mapEntry) };
+        }
+        return { panes, history };
       }),
 
     restore: (layout) =>
@@ -339,7 +543,7 @@ export const useShell = create<ShellState>((set) => {
           });
         const focusedIndex = Math.max(0, layout.panes.findIndex((p) => p.id === layout.focused));
         const t = tidy(panes, panes[focusedIndex]?.id ?? "");
-        return { ...t, split: Math.min(0.8, Math.max(0.2, layout.split || DEFAULT_SPLIT)) };
+        return { ...t, split: Math.min(0.8, Math.max(0.2, layout.split || DEFAULT_SPLIT)), history: {}, linkedRoot: {} };
       }),
 
     setNotice: (notice, options) => set({ notice, noticeUndo: Boolean(options?.undo), noticeAction: options?.action ?? null }),
@@ -348,3 +552,7 @@ export const useShell = create<ShellState>((set) => {
 
 /** The focused pane. */
 export const focusedPane = (s: Pick<ShellState, "panes" | "focused">) => s.panes.find((p) => p.id === s.focused) ?? s.panes[0];
+
+/** Next history entry for back / forward in `paneId`. */
+export const backEntry = (s: Pick<ShellState, "history">, paneId: string) => s.history[paneId]?.back.at(-1) ?? null;
+export const forwardEntry = (s: Pick<ShellState, "history">, paneId: string) => s.history[paneId]?.forward.at(-1) ?? null;

@@ -59,7 +59,8 @@ button {
   border-radius: 4px;
   color: var(--muted);
 }
-.icon-button:hover { background: var(--hover); color: var(--text); }
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+.icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 
 /* Base UI popups */
 .popup {

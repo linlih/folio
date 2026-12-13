@@ -1,12 +1,12 @@
-import { ArrowLeftRight, Columns2, PanelRightOpen, RectangleHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Columns2, PanelRightOpen, RectangleHorizontal, Sparkles, X } from "lucide-react";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { useTranslation } from "react-i18next";
 import { copyMarkdown, exportCardMarkdown } from "../card/markdown";
 import { useBoards } from "../docs/topics";
 import { ShowSidebarButton } from "./Sidebar";
-import { CHAT_COMBO, keyLabel, PANEL_COMBO, toggleChat, togglePanel } from "./shortcuts";
+import { BACK_COMBO, CHAT_COMBO, FORWARD_COMBO, keyLabel, PANEL_COMBO, toggleChat, togglePanel } from "./shortcuts";
 import { consumeClick, startTabDrag } from "./tabDrag";
-import { SINGLE, useShell, type Pane, type Tab } from "./tabs";
+import { backEntry, forwardEntry, SINGLE, useShell, type Pane, type Tab } from "./tabs";
 
 export function useTabLabel() {
   const { t } = useTranslation();
@@ -106,7 +106,7 @@ function TabItem({ pane, tab, label }: { pane: Pane; tab: Tab; label: string }) 
  *  focused one shows; a button switches to the other. */
 export function TabBar({ pane, last, narrow, leading }: { pane: Pane; last: boolean; narrow: boolean; leading: boolean }) {
   const { t } = useTranslation();
-  const { panes, toggleSplit, focusPane } = useShell();
+  const { panes, toggleSplit, focusPane, goBack, goForward } = useShell();
   const label = useTabLabel();
   const split = panes.length > 1;
   // The leftmost bar takes the sidebar's place when it is hidden: room for
@@ -114,15 +114,29 @@ export function TabBar({ pane, last, narrow, leading }: { pane: Pane; last: bool
   const sidebarHidden = useShell((s) => !s.sidebarOpen) && leading;
   const panelOpen = useShell((s) => s.panelOpen);
   const chatOpen = useShell((s) => s.chatOpen);
+  const prev = useShell((s) => backEntry(s, pane.id));
+  const next = useShell((s) => forwardEntry(s, pane.id));
   const other = panes.find((p) => p.id !== pane.id);
+  const backTitle = `${prev ? t("tabs.backTo", { title: label(prev) }) : t("tabs.back")} (${keyLabel(BACK_COMBO)})`;
+  const forwardTitle = `${next ? t("tabs.forwardTo", { title: label(next) }) : t("tabs.forward")} (${keyLabel(FORWARD_COMBO)})`;
 
   return (
     // Its empty space drags the window (the tabs row is the title bar on macOS).
     <div className={`tabbar${sidebarHidden ? " sidebar-hidden" : ""}`} role="tablist" data-pane-id={pane.id} data-tauri-drag-region>
-      {sidebarHidden && <ShowSidebarButton />}
-      {pane.tabs.map((tab) => (
-        <TabItem key={tab.key} pane={pane} tab={tab} label={label(tab)} />
-      ))}
+      <span className="tabbar-nav">
+        {sidebarHidden && <ShowSidebarButton />}
+        <button className="icon-button" disabled={!prev} title={backTitle} aria-label={t("tabs.back")} onClick={() => goBack(pane.id)}>
+          <ArrowLeft size={14} strokeWidth={1.75} />
+        </button>
+        <button className="icon-button" disabled={!next} title={forwardTitle} aria-label={t("tabs.forward")} onClick={() => goForward(pane.id)}>
+          <ArrowRight size={14} strokeWidth={1.75} />
+        </button>
+      </span>
+      <div className="tabbar-tabs" data-tauri-drag-region>
+        {pane.tabs.map((tab) => (
+          <TabItem key={tab.key} pane={pane} tab={tab} label={label(tab)} />
+        ))}
+      </div>
       <span className="tabbar-actions">
         {narrow && other && (
           <button className="icon-button" title={t("tabs.switchPane")} aria-label={t("tabs.switchPane")} onClick={() => focusPane(other.id)}>

@@ -111,6 +111,10 @@
     "backToToday": "Back to today"
   },
   "tabs": {
+    "back": "Back",
+    "backTo": "Back to “{{title}}”",
+    "forward": "Forward",
+    "forwardTo": "Forward to “{{title}}”",
     "close": "Close tab",
     "openOther": "Open on the other side",
     "moveOther": "Move to the other side",
@@ -425,6 +429,8 @@
     "journal": "Journal",
     "library": "Card library",
     "help": "Keyboard shortcuts",
+    "back": "Back",
+    "forward": "Forward",
     "closeTab": "Close tab",
     "nextTab": "Next tab",
     "prevTab": "Previous tab",

@@ -185,8 +185,20 @@ export function AppShell() {
       e.preventDefault();
       void (e.shiftKey ? appUndo.redo() : appUndo.undo());
     };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      const s = useShell.getState();
+      if (s.dialog || s.searchOpen) return;
+      e.preventDefault();
+      if (e.button === 3) s.goBack();
+      else s.goForward();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
   }, []);
 
   useEffect(() => {

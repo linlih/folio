@@ -58,7 +58,7 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
 
   // A topic deleted (here or on another device) leaves all cards showing.
   useEffect(() => {
-    if (!topicExists) useShell.getState().setLibraryTopic(null);
+    if (!topicExists) useShell.getState().setLibraryTopic(null, false);
   }, [topicExists]);
 
   // Another topic: what was selected belonged to the last view.
