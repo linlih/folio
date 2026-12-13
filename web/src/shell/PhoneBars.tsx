@@ -14,6 +14,7 @@ import "./phone.css";
 /** The pages the bottom bar leads to; everything else is opened from them. */
 const ROOTS: TabTarget["kind"][] = ["journal", "inbox", "tasks", "library", "boards"];
 const isRoot = (kind: TabTarget["kind"]) => ROOTS.includes(kind);
+const EMPTY_NAV: NavEntry[] = [];
 /** Every open tab stays mounted (its editors keep their state); on a phone
  *  only this many are kept, the longest unused closing first. */
 const KEEP_TABS = 8;
@@ -141,7 +142,7 @@ function section(pane: Pane, back: NavEntry[]): TabTarget["kind"] | null {
 export function PhoneNav() {
   const { t } = useTranslation();
   const pane = useShell(focusedPane);
-  const back = useShell((s) => s.history[pane.id]?.back ?? []);
+  const back = useShell((s) => s.history[pane.id]?.back) ?? EMPTY_NAV;
   const open = useShell((s) => s.open);
   const current = section(pane, back);
   const activeKind = pane.tabs.find((x) => x.key === pane.active)?.target.kind;
