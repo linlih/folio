@@ -2,6 +2,7 @@
 // design/ARCHITECTURE.md §8.4). Pure functions so they can be tested.
 
 import type { CardRow } from "../bindings/commands";
+import type { Backend } from "../platform/backend";
 import { queryMatch } from "../search/pinyin";
 
 export type SortKey = "updated" | "created" | "title";
@@ -28,14 +29,28 @@ export const DEFAULT_QUERY: LibraryQuery = { text: "", sort: "updated", edited: 
 /** A card nobody wrote anything in (Heptabase's "empty cards"). */
 export const isEmptyCard = (c: CardRow) => !c.title.trim() && !c.preview.trim();
 
+/** Card ids still waiting in the inbox or under 已整理 (and not filed in a topic). */
+export function unsortedInboxIds(inTopics: [string, string][], inbox: { id: string }[]): Set<string> {
+  const filed = new Set(inTopics.map(([id]) => id));
+  return new Set(inbox.map((i) => i.id).filter((id) => !filed.has(id)));
+}
+
 /** The library without the inbox's clippings, waiting or kept under
  *  已整理: little more than a link each, they stay out of the cards
  *  written by hand until added to the library. One already put in a topic
  *  has been sorted, so it shows. `waiting`: how many were left out. */
 export function withoutUnsorted(rows: CardRow[], inTopics: [string, string][], inbox: { id: string }[]) {
-  const filed = new Set(inTopics.map(([id]) => id));
-  const waiting = new Set(inbox.map((i) => i.id).filter((id) => !filed.has(id)));
+  const waiting = unsortedInboxIds(inTopics, inbox);
   return { cards: rows.filter((c) => !waiting.has(c.id)), waiting: waiting.size };
+}
+
+/** Formal library cards (excluding unsorted/archived inbox items). */
+export async function loadLibraryCards(
+  b: Pick<Backend, "listCards" | "cardTopicPairs" | "inbox" | "inboxArchived">,
+  limit = 100_000,
+): Promise<CardRow[]> {
+  const [all, inTopics, waiting, archived] = await Promise.all([b.listCards(limit), b.cardTopicPairs(), b.inbox(), b.inboxArchived()]);
+  return withoutUnsorted(all, inTopics, [...waiting, ...archived]).cards;
 }
 
 function startOf(edited: EditedWithin, now: Date): number {

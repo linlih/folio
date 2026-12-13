@@ -6,6 +6,7 @@ import { openTag } from "../editor/tag";
 import { cardsChanged } from "../card/actions";
 import { cardName, openAt } from "../card/reveal";
 import { isJournalId } from "../docs/ids";
+import { unsortedInboxIds } from "../library/query";
 import { topicPath, useTopics } from "../docs/topics";
 import { backend } from "../platform";
 import { findCommands, type Command } from "../shell/commands";
@@ -115,8 +116,7 @@ export function SearchPalette() {
     Promise.all([backend.listCards(100_000), backend.inbox(), backend.inboxArchived(), backend.cardTopicPairs()]).then(
       ([all, waiting, archived, pairs]) => {
         if (cancelled) return;
-        const filed = new Set(pairs.map(([id]) => id));
-        setInboxIds(new Set([...waiting, ...archived].map((i) => i.id).filter((id) => !filed.has(id))));
+        setInboxIds(unsortedInboxIds(pairs, [...waiting, ...archived]));
         setCards(all);
       },
       () => {

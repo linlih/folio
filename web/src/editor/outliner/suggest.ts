@@ -14,7 +14,8 @@ import { Suggestion, type SuggestionKeyDownProps, type SuggestionProps } from "@
 import { addDays, journalId, localDate } from "../../docs/ids";
 import i18n from "../../i18n";
 import { cardName } from "../../card/reveal";
-import { backend } from "../../platform";
+import { loadLibraryCards } from "../../library/query";
+import { backend, type Backend } from "../../platform";
 import { filterNames, loadPinyin, matches as nameMatches, queryMatch } from "../../search/pinyin";
 import { addFiles, pickFiles } from "../assets";
 import { askText, caretAnchor } from "./popover";
@@ -454,9 +455,12 @@ function linkCard(editor: Editor, range: Range, cardId: string, title: string) {
   editor.chain().insertContentAt({ from: range.from, to }, { type: "cardLink", attrs: { cardId, title } }).run();
 }
 
-async function cardChoices(query: string): Promise<Choice[]> {
+export async function cardChoices(
+  query: string,
+  b: Pick<Backend, "listCards" | "cardTopicPairs" | "inbox" | "inboxArchived" | "createCard"> = backend,
+): Promise<Choice[]> {
   const q = query.trim();
-  const [rows] = await Promise.all([backend.listCards(500), loadPinyin()]);
+  const [rows] = await Promise.all([loadLibraryCards(b), loadPinyin()]);
   const hits = filterNames(rows, q, (r) => r.title).slice(0, 8);
   const out: Choice[] = hits.map((r) => ({
     id: r.id,
@@ -475,7 +479,7 @@ async function cardChoices(query: string): Promise<Choice[]> {
       label: i18n.t("suggest.newCard", { title: q }),
       run: async (editor, range) => {
         const embed = takeEmbed(editor, range);
-        const id = await backend.createCard(q);
+        const id = await b.createCard(q);
         if (embed) insertEmbed(editor, range, "]]", { bid: null, cardId: id });
         else linkCard(editor, range, id, q);
         window.dispatchEvent(new Event("folio:cards-changed"));
