@@ -43,6 +43,11 @@ class SealedArgs {
     lateinit var sealed: String
 }
 
+@InvokeArg
+class WidgetArgs {
+    lateinit var json: String
+}
+
 /** The Keystore key that seals the sync key. */
 private const val SEAL_ALIAS = "folio-sync-key"
 
@@ -60,6 +65,9 @@ class ApkPlugin(first: Activity) : Plugin(first) {
 
     /** Shared text the page has not taken yet. */
     private var shared: String? = null
+
+    /** Deep link (`folio://...`) the page has not taken yet. */
+    private var deepLink: String? = null
 
     /** A package from an earlier run is either installed by now or abandoned. */
     override fun load(webView: WebView) {
@@ -83,6 +91,15 @@ class ApkPlugin(first: Activity) : Plugin(first) {
      *  as some apps put the page title there), once: the intent is changed
      *  so that recreating the activity does not share it again. */
     private fun receive(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val data = intent.data
+            if (data != null && data.scheme == "folio") {
+                deepLink = data.toString()
+                intent.action = Intent.ACTION_MAIN
+                intent.data = null
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
@@ -97,6 +114,26 @@ class ApkPlugin(first: Activity) : Plugin(first) {
         ret.put("text", shared)
         shared = null
         invoke.resolve(ret)
+    }
+
+    @Command
+    fun takeDeepLink(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("url", deepLink)
+        deepLink = null
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun updateWidgets(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(WidgetArgs::class.java)
+            FolioWidgetStore.write(activity.applicationContext, args.json)
+            FolioWidgetHelper.refreshAll(activity.applicationContext)
+            invoke.resolve()
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: ex.toString())
+        }
     }
 
     /** Back on a page with nowhere to go back to: out of sight, as the

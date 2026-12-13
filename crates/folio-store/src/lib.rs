@@ -207,6 +207,34 @@ pub struct ChildBlock {
     pub text: String,
 }
 
+/// A task row projected for mobile home-screen widgets (`widget_state.json`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetTask {
+    pub card_id: String,
+    pub card_title: String,
+    pub is_journal: bool,
+    pub bid: String,
+    pub text: String,
+    pub status: String,
+    pub priority: Option<String>,
+    pub due_date: String,
+    pub is_deadline: bool,
+    pub overdue: bool,
+}
+
+/// Lightweight read-only snapshot shared with iOS WidgetKit and Android AppWidgets.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetState {
+    pub version: u32,
+    pub generated_at: i64,
+    pub today_date: String,
+    pub inbox_count: i64,
+    pub today_tasks: Vec<WidgetTask>,
+    pub today_task_total: i64,
+}
+
 /// A search result: a card (by title, `bid` None) or one of its blocks.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -977,6 +1005,77 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Lightweight snapshot for mobile widgets: waiting inbox count and open
+    /// tasks due today or overdue (matching `web/src/tasks/group.ts`).
+    pub fn widget_state(&self, today: &str, generated_at: i64) -> Result<WidgetState> {
+        let clip_chars = |s: &str, max: usize| -> String {
+            let mut chars = s.chars();
+            let head: String = chars.by_ref().take(max).collect();
+            if chars.next().is_some() { format!("{head}…") } else { head }
+        };
+        let inbox_count: i64 = self.conn.query_row(
+            "SELECT count(*) FROM idx.cards WHERE inbox_at IS NOT NULL AND deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT b.card_id, c.title, c.kind, b.bid, b.text, b.task_status, b.priority,
+                    b.deadline, b.scheduled, COALESCE(b.deadline, b.scheduled) AS due
+               FROM idx.blocks b JOIN idx.cards c ON c.card_id = b.card_id
+              WHERE b.task_status NOT IN ('done', 'canceled')
+                AND c.deleted_at IS NULL
+                AND NOT ((c.inbox_at IS NOT NULL OR c.archived_at IS NOT NULL)
+                         AND NOT EXISTS (SELECT 1 FROM idx.card_topics t WHERE t.card_id = c.card_id))
+                AND COALESCE(b.deadline, b.scheduled) IS NOT NULL
+                AND COALESCE(b.deadline, b.scheduled) <= ?1
+              ORDER BY
+                CASE WHEN due < ?1 THEN 0 ELSE 1 END,
+                due ASC,
+                CASE WHEN b.deadline IS NOT NULL AND b.deadline <= ?1 THEN 0 ELSE 1 END,
+                CASE b.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+                c.updated_at DESC,
+                b.card_id,
+                b.ord",
+        )?;
+        let rows = stmt.query_map([today], |r| {
+            let card_id: String = r.get(0)?;
+            let card_title: Option<String> = r.get(1)?;
+            let kind: Option<String> = r.get(2)?;
+            let bid: String = r.get(3)?;
+            let text: Option<String> = r.get(4)?;
+            let status: String = r.get(5)?;
+            let priority: Option<String> = r.get(6)?;
+            let deadline: Option<String> = r.get(7)?;
+            let due_date: String = r.get(9)?;
+            let is_deadline = deadline.as_deref().is_some_and(|d| d == due_date);
+            let is_journal = kind.as_deref() == Some("journal") || card_id.starts_with("journal:");
+            let title = card_title.unwrap_or_default();
+            Ok(WidgetTask {
+                card_id,
+                card_title: clip_chars(title.trim(), 48),
+                is_journal,
+                bid,
+                text: clip_chars(text.unwrap_or_default().trim(), 120),
+                status,
+                priority,
+                overdue: due_date.as_str() < today,
+                due_date,
+                is_deadline,
+            })
+        })?;
+        let mut all = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        let today_task_total = all.len() as i64;
+        all.truncate(10);
+        Ok(WidgetState {
+            version: 1,
+            generated_at,
+            today_date: today.to_owned(),
+            inbox_count,
+            today_tasks: all,
+            today_task_total,
+        })
     }
 
     /// Journal days between two dates (inclusive, `YYYY-MM-DD`) that have a
@@ -2247,6 +2346,60 @@ mod tests {
             assert_eq!(ids(q, SearchScope::Inbox), want_inbox, "{q}");
             assert_eq!(ids(q, SearchScope::All).len(), 4, "{q}");
         }
+    }
+
+    #[test]
+    fn widget_state_collects_overdue_today_tasks_and_inbox_count() {
+        use folio_core::body::{add_block, push_text};
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let card = s.create_card(CardKind::Note, "产品规划", 1).unwrap();
+        let doc = LoroDoc::new();
+        doc.set_peer_id(s.peer + 1).unwrap();
+        card::init_card(&doc, CardKind::Note, "产品规划", 1).unwrap();
+        let list = add_block(&doc, None, "bulletList", &[]).unwrap();
+        let add_task = |bid: &str, text: &str, status: &str, prio: Option<&str>, deadline: Option<&str>, scheduled: Option<&str>| {
+            let mut attrs = vec![("bid", loro::LoroValue::from(bid)), ("checked", loro::LoroValue::from(status == "done"))];
+            if status != "done" && status != "todo" {
+                attrs.push(("status", status.into()));
+            }
+            if let Some(p) = prio {
+                attrs.push(("priority", p.into()));
+            }
+            if let Some(d) = deadline {
+                attrs.push(("deadline", d.into()));
+            }
+            if let Some(sc) = scheduled {
+                attrs.push(("scheduled", sc.into()));
+            }
+            let item = add_block(&doc, Some(list), "taskItem", &attrs).unwrap();
+            let p = add_block(&doc, Some(item), "paragraph", &[]).unwrap();
+            push_text(&doc, p, text).unwrap();
+        };
+        add_task("t-overdue", "逾期任务", "todo", Some("low"), Some("2026-12-10"), None);
+        add_task("t-today-hi", "今日高优", "doing", Some("high"), Some("2026-12-12"), None);
+        add_task("t-today-sched", "今日计划", "todo", Some("urgent"), None, Some("2026-12-12"));
+        add_task("t-done", "已完成", "done", Some("urgent"), Some("2026-12-12"), None);
+        add_task("t-future", "未来任务", "todo", None, Some("2026-12-15"), None);
+        add_task("t-someday", "无日期任务", "todo", Some("high"), None, None);
+        doc.commit();
+        s.apply_update(&card, DocKind::Card, &doc.export(ExportMode::all_updates()).unwrap(), Origin::Local, 2_000).unwrap();
+
+        let clip = s.create_card(CardKind::Note, "收进来的链接", 3).unwrap();
+        s.set_inbox_place(&clip, card::InboxPlace::Waiting, 3).unwrap();
+
+        let ws = s.widget_state("2026-12-12", 9_999).unwrap();
+        assert_eq!(ws.version, 1);
+        assert_eq!(ws.generated_at, 9_999);
+        assert_eq!(ws.inbox_count, 1);
+        assert_eq!(ws.today_task_total, 3);
+        let bids: Vec<&str> = ws.today_tasks.iter().map(|t| t.bid.as_str()).collect();
+        // Overdue first, then today's deadline before scheduled-only.
+        assert_eq!(bids, ["t-overdue", "t-today-hi", "t-today-sched"]);
+        assert!(ws.today_tasks[0].overdue);
+        assert!(!ws.today_tasks[1].overdue);
+        assert!(ws.today_tasks[1].is_deadline);
+        assert!(!ws.today_tasks[2].is_deadline);
     }
 
     #[test]

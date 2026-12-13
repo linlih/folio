@@ -134,6 +134,8 @@ export function memoryBackend(now: () => number = Date.now): Backend {
         .sort((a, b) => b.archivedAt! - a.archivedAt!),
     setInboxPlace: async (id, place) => edit(id, (d) => setInboxPlace(d, place, now())),
     takeShared: async () => null,
+    takeDeepLink: async () => null,
+    syncWidgetState: async () => {},
     toBackground: async () => {},
     tagDocs: async (tag) => {
       const key = tag.trim().toLowerCase();

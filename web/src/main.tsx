@@ -24,6 +24,7 @@ import { AppShell } from "./shell/AppShell";
 import { useShell } from "./shell/tabs";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
 import { receiveShares } from "./inbox/clip";
+import { receiveDeepLinks } from "./shell/deepLink";
 import { handleAndroidBack } from "./shell/androidBack";
 
 /** The desktop app on macOS draws into the title bar (tauri.macos.conf.json):
@@ -56,6 +57,7 @@ async function start() {
   );
   // Links shared to Folio from other apps go to the inbox.
   receiveShares();
+  receiveDeepLinks();
   handleAndroidBack();
 }
 

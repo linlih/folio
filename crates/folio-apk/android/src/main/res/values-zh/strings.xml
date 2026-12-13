@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folio_widget_capture_name">速记与快捷入口</string>
+    <string name="folio_widget_capture_desc">一秒记想法到今日日记、搜索卡片或查看收集箱。</string>
+    <string name="folio_widget_tasks_name">今日任务</string>
+    <string name="folio_widget_tasks_desc">查看今天待办与已逾期任务，点击直达原卡片。</string>
+    <string name="folio_widget_brand">页 · Folio</string>
+    <string name="folio_widget_jot_title">记一笔</string>
+    <string name="folio_widget_jot_sub">直达今日日记</string>
+    <string name="folio_widget_action_jot">记想法</string>
+    <string name="folio_widget_action_search">搜卡片</string>
+    <string name="folio_widget_action_inbox">收集箱</string>
+    <string name="folio_widget_action_paste">存剪贴板</string>
+    <string name="folio_widget_tasks_title">今日任务</string>
+    <string name="folio_widget_tasks_empty">今天没有待办</string>
+    <string name="folio_widget_tasks_empty_cta">+ 记一条想法或任务</string>
+    <string name="folio_widget_tasks_more">还有 %1$d 项</string>
+</resources>

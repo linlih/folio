@@ -58,6 +58,10 @@ export interface Backend {
   /** Text another app shared to Folio since the last call (Android's share
    *  sheet); null where there is none or no such thing. */
   takeShared(): Promise<string | null>;
+  /** Deep-link URL (`folio://...`) passed at launch or resume; null when none. */
+  takeDeepLink(): Promise<string | null>;
+  /** Writes the mobile widget snapshot (`widget_state.json`) for `today`. */
+  syncWidgetState(today: string): Promise<void>;
   /** Android: leaves for the background, as Home does. */
   toBackground(): Promise<void>;
   /** Every document with the tag: journal days and the trash too. */

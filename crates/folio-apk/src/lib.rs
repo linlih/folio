@@ -52,6 +52,16 @@ mod android {
         text: Option<String>,
     }
 
+    #[derive(Deserialize)]
+    struct DeepLink {
+        url: Option<String>,
+    }
+
+    #[derive(Serialize)]
+    struct WidgetJson<'a> {
+        json: &'a str,
+    }
+
     #[derive(Serialize)]
     struct Text<'a> {
         text: &'a str,
@@ -100,6 +110,17 @@ mod android {
         pub fn take_shared(&self) -> Result<Option<String>, String> {
             let shared: Shared = self.0.run_mobile_plugin("takeShared", ()).map_err(|e| e.to_string())?;
             Ok(shared.text)
+        }
+
+        /// Deep-link URL (`folio://...`) that opened or woke Folio, once.
+        pub fn take_deep_link(&self) -> Result<Option<String>, String> {
+            let link: DeepLink = self.0.run_mobile_plugin("takeDeepLink", ()).map_err(|e| e.to_string())?;
+            Ok(link.url)
+        }
+
+        /// Writes `widget_state.json` and refreshes Android home-screen widgets.
+        pub fn update_widgets(&self, json: &str) -> Result<(), String> {
+            self.0.run_mobile_plugin::<serde::de::IgnoredAny>("updateWidgets", WidgetJson { json }).map(drop).map_err(|e| e.to_string())
         }
 
         /// `text` encrypted with this app's key in the Android Keystore

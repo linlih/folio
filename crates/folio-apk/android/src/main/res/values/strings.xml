@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folio_widget_capture_name">Quick Capture</string>
+    <string name="folio_widget_capture_desc">Jot a note to today\'s journal, search cards, or open inbox.</string>
+    <string name="folio_widget_tasks_name">Today\'s Tasks</string>
+    <string name="folio_widget_tasks_desc">View overdue and due-today tasks from your notes.</string>
+    <string name="folio_widget_brand">Folio</string>
+    <string name="folio_widget_jot_title">Quick Note</string>
+    <string name="folio_widget_jot_sub">Add to today\'s journal</string>
+    <string name="folio_widget_action_jot">Jot</string>
+    <string name="folio_widget_action_search">Search</string>
+    <string name="folio_widget_action_inbox">Inbox</string>
+    <string name="folio_widget_action_paste">Paste</string>
+    <string name="folio_widget_tasks_title">Today</string>
+    <string name="folio_widget_tasks_empty">No tasks due today</string>
+    <string name="folio_widget_tasks_empty_cta">+ Jot a note or task</string>
+    <string name="folio_widget_tasks_more">+%1$d more</string>
+</resources>

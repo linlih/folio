@@ -109,6 +109,8 @@ export function tauriBackend(): Backend {
     inboxArchived: () => invoke<InboxItem[]>("inbox_archived"),
     setInboxPlace: (id, place) => invoke<void>("set_inbox_place", { id, place }),
     takeShared: () => invoke<string | null>("take_shared"),
+    takeDeepLink: () => invoke<string | null>("take_deep_link"),
+    syncWidgetState: (today) => invoke<void>("sync_widget_state", { today }),
     toBackground: () => invoke<void>("to_background"),
     tagCards: (tag) => invoke<TagCard[]>("tag_cards", { tag }),
     tagDocs: (tag) => invoke<string[]>("tag_docs", { tag }),

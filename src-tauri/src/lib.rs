@@ -36,6 +36,10 @@ pub(crate) struct AppState {
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
 
+/// Pending `folio://...` URL from a cold start or warm handoff (iOS/macOS).
+#[derive(Default)]
+struct PendingDeepLink(Mutex<Option<String>>);
+
 /// Errors cross IPC as their message; the frontend shows or logs it.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CommandError {
@@ -334,17 +338,85 @@ fn take_shared(app: tauri::AppHandle) -> CmdResult<Option<String>> {
     }
 }
 
+/// Deep-link URL (`folio://...`) received at launch or resume, once.
+#[tauri::command]
+fn take_deep_link(app: tauri::AppHandle, pending: tauri::State<PendingDeepLink>) -> CmdResult<Option<String>> {
+    if let Some(url) = pending.0.lock().ok().and_then(|mut g| g.take()) {
+        return Ok(Some(url));
+    }
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_folio_apk::ApkExt;
+        return app.apk().take_deep_link().map_err(CommandError::Other);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+/// Writes the lightweight `widget_state.json` snapshot for mobile home-screen
+/// widgets and asks the OS widget host to refresh timelines.
+#[tauri::command]
+fn sync_widget_state(app: tauri::AppHandle, state: tauri::State<AppState>, today: String) -> CmdResult<()> {
+    let widget = lock(&state)?.widget_state(&today, now_ms())?;
+    let json = serde_json::to_string(&widget).map_err(|e| CommandError::Other(e.to_string()))?;
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_folio_apk::ApkExt;
+        return app.apk().update_widgets(&json).map_err(CommandError::Other);
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let _ = app;
+        write_ios_widget_snapshot(&json).map_err(|e| CommandError::Other(e.to_string()))?;
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = (app, json);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn ios_group_dir() -> Option<PathBuf> {
+    use objc2_foundation::{NSFileManager, NSString};
+    let group = NSString::from_str("group.dev.folio.app");
+    NSFileManager::defaultManager()
+        .containerURLForSecurityApplicationGroupIdentifier(&group)
+        .and_then(|url| url.path())
+        .map(|path| PathBuf::from(path.to_string()))
+}
+
+#[cfg(target_os = "ios")]
+fn write_ios_widget_snapshot(json: &str) -> std::io::Result<()> {
+    let Some(base) = ios_group_dir() else {
+        return Ok(());
+    };
+    let tmp = base.join("widget_state.json.tmp");
+    let dst = base.join("widget_state.json");
+    std::fs::write(&tmp, json.as_bytes())?;
+    std::fs::rename(tmp, dst)?;
+    // Reload WidgetKit timelines when linked inside the iOS app target
+    // (`src-tauri/ios-share` / `ios-widget` Swift bridge). Pure Rust CI
+    // compile checks do not define this symbol, so look it up at runtime.
+    unsafe {
+        let sym = libc::dlsym(libc::RTLD_DEFAULT, c"folio_reload_widgets".as_ptr());
+        if !sym.is_null() {
+            let reload: extern "C" fn() = std::mem::transmute(sym);
+            reload();
+        }
+    }
+    Ok(())
+}
+
 /// The oldest text the share extension (src-tauri/ios-share) left in the
 /// App Group's shared/ folder, removed as it is taken.
 #[cfg(target_os = "ios")]
 fn take_shared_ios() -> std::io::Result<Option<String>> {
-    use objc2_foundation::{NSFileManager, NSString};
-    let group = NSString::from_str("group.dev.folio.app");
-    let Some(dir) = NSFileManager::defaultManager()
-        .containerURLForSecurityApplicationGroupIdentifier(&group)
-        .and_then(|url| url.path())
-        .map(|path| std::path::PathBuf::from(path.to_string()).join("shared"))
-    else {
+    let Some(dir) = ios_group_dir().map(|base| base.join("shared")) else {
         return Ok(None); // Built without the extension (scripts/ios-share.sh).
     };
     let mut files: Vec<_> = match std::fs::read_dir(&dir) {
@@ -1295,6 +1367,7 @@ pub fn run() {
             }
             let store = Store::open(&data_dir)?;
             app.manage(AppState { store: Mutex::new(store), data_dir: Mutex::new(data_dir), app_dir, missing, log_dir, _log_guard: guard });
+            app.manage(PendingDeepLink::default());
             app.manage(mcp::McpState::default());
             app.manage(sync::SyncState::default());
             app.manage(assets::AssetState::default());
@@ -1353,6 +1426,8 @@ pub fn run() {
             inbox_archived,
             set_inbox_place,
             take_shared,
+            take_deep_link,
+            sync_widget_state,
             to_background,
             tag_cards,
             tag_docs,
@@ -1423,8 +1498,21 @@ pub fn run() {
             assets::asset_open,
             assets::asset_have,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Folio");
+        .build(tauri::generate_context!())
+        .expect("error while building Folio")
+        .run(|_app, _event| {
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                if let Some(url) = urls.into_iter().find(|u| u.scheme() == "folio") {
+                    let s = url.to_string();
+                    if let Ok(mut guard) = _app.state::<PendingDeepLink>().0.lock() {
+                        *guard = Some(s.clone());
+                    }
+                    use tauri::Emitter;
+                    let _ = _app.emit("deep-link", s);
+                }
+            }
+        });
 }
 
 #[cfg(test)]

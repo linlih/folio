@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="folio_paper">#1C1A17</color>
+    <color name="folio_surface">#26231F</color>
+    <color name="folio_ink">#F4F0EA</color>
+    <color name="folio_secondary">#C2BDB5</color>
+    <color name="folio_muted">#9C978E</color>
+    <color name="folio_border">#36322C</color>
+    <color name="folio_accent">#8CB4DE</color>
+    <color name="folio_accent_soft">#283645</color>
+    <color name="folio_on_accent">#1C1A17</color>
+    <color name="folio_danger">#E47E72</color>
+    <color name="folio_danger_soft">#3F2927</color>
+    <color name="folio_doing">#E0AE2B</color>
+</resources>
