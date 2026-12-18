@@ -413,3 +413,15 @@ export interface AssetInfo {
   mime: string;
   size: number;
 }
+
+/** Where a saved image goes on phones ("photos": gallery, "files": system file picker). */
+export type SaveImageTarget = "photos" | "files";
+
+/** Input to `save_image` (library asset hash and/or image URL). */
+export interface SaveImageRequest {
+  asset?: string | null;
+  src?: string | null;
+  name?: string | null;
+  mime?: string | null;
+  target?: SaveImageTarget | null;
+}

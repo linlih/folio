@@ -284,7 +284,7 @@
 /* An image in its frame (imageView.ts): its own size up to the column, or a
    width chosen in percent of it; the corner drags it. */
 .card-body .image-frame { position: relative; width: fit-content; max-width: 100%; margin: 0.4em 0; }
-.card-body .image-frame img { margin: 0; cursor: default; }
+.card-body .image-frame img { margin: 0; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .card-body .image-frame[data-scale] img { width: 100%; }
 .card-body .image-frame.ProseMirror-selectednode img { outline: 2px solid var(--accent); }
 .card-body .image-handle {
@@ -317,7 +317,7 @@
   overflow: hidden; touch-action: none; padding: max(16px, env(safe-area-inset-top)) 16px 16px;
 }
 .image-viewer-stage img {
-  max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none;
+  max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   transform-origin: center; will-change: transform; cursor: zoom-in;
 }
 .image-viewer-close {
@@ -336,7 +336,16 @@
 .image-viewer-sizes button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.92); color: #111; }
 .image-viewer-bar button:hover { background: rgba(255, 255, 255, 0.2); }
 .image-viewer-sizes button[aria-pressed="true"]:hover { background: #fff; }
+.image-viewer-save { background: rgba(255, 255, 255, 0.14) !important; }
+.image-viewer-save[disabled] { opacity: 0.6; cursor: default; }
 .image-viewer-delete { color: #ffb4a8 !important; }
+.image-viewer-toast {
+  position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); transform: translateX(-50%);
+  max-width: calc(100vw - 110px); padding: 7px 14px; border-radius: 999px;
+  background: rgba(28, 28, 30, 0.88); color: #fff; font-size: 13px; text-align: center;
+  backdrop-filter: blur(8px); pointer-events: none; z-index: 201;
+}
+.image-viewer-toast.is-error { background: rgba(145, 32, 32, 0.92); color: #ffd9d4; }
 .image-viewer button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* A library file keeps its shape (width / height) while it loads; a grey
    box when this device does not have it. */

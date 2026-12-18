@@ -517,6 +517,20 @@ export function memoryBackend(now: () => number = Date.now): Backend {
       if (!url) throw new Error("[not-here] this file is not on this device");
       window.open(url, "_blank");
     },
+    saveImage: async ({ asset, src, name }) => {
+      const url = (asset ? assets.get(asset) : null) ?? src ?? null;
+      if (!url) throw new Error("[not-here] this file is not on this device");
+      if (typeof document !== "undefined") {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name || "folio-image";
+        a.style.display = "none";
+        document.body.append(a);
+        a.click();
+        a.remove();
+      }
+      return name || "folio-image";
+    },
     assetsHere: async (sha256s) => sha256s.filter((s) => assets.has(s)),
     // Nothing syncs here: a file not added in this session never comes.
     fetchAssets: async (sha256s) => {

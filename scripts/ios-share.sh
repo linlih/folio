@@ -30,6 +30,11 @@ def once(old, new):
     spec = spec.replace(old, new)
     changed = True
 
+if "NSPhotoLibraryAddUsageDescription" not in spec:
+    once("        LSRequiresIPhoneOS: true\n",
+         "        LSRequiresIPhoneOS: true\n"
+         "        NSPhotoLibraryAddUsageDescription: Save images from your notes to your photo library.\n")
+
 # The app: the App Group, and the extensions built and embedded with it.
 if "com.apple.security.application-groups: [group.dev.folio.app]" not in spec:
     once("      path: folio_iOS/folio_iOS.entitlements\n",

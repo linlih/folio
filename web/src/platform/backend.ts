@@ -1,4 +1,4 @@
-import type { AssetEvent, AssetInfo, BackupInfo, McpStatus, SyncDevice, SyncStatus, TagInfo, TopicCount, CardText } from "../bindings/commands";
+import type { AssetEvent, AssetInfo, BackupInfo, McpStatus, SaveImageRequest, SyncDevice, SyncStatus, TagInfo, TopicCount, CardText } from "../bindings/commands";
 import type { BackupCopyStatus, CopySuggestion, LatestRelease, LibraryLocation, PickedCopyFolder, PickedFolder } from "../bindings/commands";
 import type { AppInfo, Backlink, BlockText, CardRow, DocKind, JournalDay, LibraryStats, SearchFilter, SearchHit } from "../bindings/commands";
 import type { ClipInfo, InboxItem, LinkPreview, QueryRows, ResolvedQuery, TagCard, TaskRow } from "../bindings/commands";
@@ -218,6 +218,9 @@ export interface Backend {
   /** Opens a file with the system's app for it. Fails with "[not-here]"
    *  when this device does not have it. */
   openAsset(sha256: string, name: string): Promise<void>;
+  /** Saves an image to the device (Photos gallery on phones; save dialog on
+   *  desktop). Returns `"photos"`, `"files"`, a file path, or `null` if cancelled. */
+  saveImage(image: SaveImageRequest): Promise<string | null>;
   /** Which of these files this device has. */
   assetsHere(sha256s: string[]): Promise<string[]>;
   /** Asks for files this device does not have (design/attachments.md §5.4);

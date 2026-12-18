@@ -87,6 +87,19 @@ mod android {
         started: bool,
     }
 
+    #[derive(Serialize)]
+    struct SaveImageArgs<'a> {
+        path: &'a str,
+        name: &'a str,
+        mime: &'a str,
+        target: &'a str,
+    }
+
+    #[derive(Deserialize)]
+    struct SavedImage {
+        location: Option<String>,
+    }
+
     impl<R: Runtime> Apk<R> {
         /// The folder downloads go to (in the app's cache, shared with the
         /// installer through a FileProvider). Emptied when the app starts.
@@ -139,6 +152,18 @@ mod android {
         /// Sends the app to the background, as the Home button does.
         pub fn to_background(&self) -> Result<(), String> {
             self.0.run_mobile_plugin::<serde::de::IgnoredAny>("toBackground", ()).map(drop).map_err(|e| e.to_string())
+        }
+
+        /// Saves an image file into the device's Photos gallery (`target = "photos"`,
+        /// `Pictures/Folio`) or prompts the system file picker (`target = "files"`).
+        /// Returns `Some("photos" | "files")` or `None` if cancelled.
+        pub fn save_image(&self, path: &Path, name: &str, mime: &str, target: &str) -> Result<Option<String>, String> {
+            let path = path.to_str().ok_or("not a UTF-8 path")?;
+            let saved: SavedImage = self
+                .0
+                .run_mobile_plugin("saveImage", SaveImageArgs { path, name, mime, target })
+                .map_err(|e| e.to_string())?;
+            Ok(saved.location)
         }
     }
 

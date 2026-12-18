@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Merged into the app: installing its own updates. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Needed only on Android 9 and below when saving an image into Pictures/Folio. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application>
         <!-- Folio in other apps' share sheets: shared text and links go to
              the inbox (ApkPlugin.receive). Merged into the app's own

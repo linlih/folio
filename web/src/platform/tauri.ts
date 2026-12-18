@@ -144,6 +144,7 @@ export function tauriBackend(): Backend {
     },
     assetUrl: (sha256) => convertFileSrc(sha256, "folio-asset"),
     openAsset: (sha256, name) => invoke<void>("asset_open", { sha256, name }),
+    saveImage: (image) => invoke<string | null>("save_image", { ...image }),
     assetsHere: (sha256s) => invoke<string[]>("asset_have", { sha256s }),
     fetchAssets: (sha256s) => invoke<void>("asset_fetch", { sha256s }),
     onAssetEvent: (listener) => {

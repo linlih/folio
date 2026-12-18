@@ -1496,6 +1496,7 @@ pub fn run() {
             assets::asset_cancel,
             assets::asset_finish,
             assets::asset_open,
+            assets::save_image,
             assets::asset_have,
         ])
         .build(tauri::generate_context!())

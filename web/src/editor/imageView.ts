@@ -6,9 +6,13 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
+import type { SaveImageTarget } from "../bindings/commands";
 import i18n from "../i18n";
+import { backend } from "../platform";
 import { isTouch } from "../shell/phone";
-import { openImage } from "./imageViewer";
+import { useShell } from "../shell/tabs";
+import { openImage, saveImageError, savedImageMessage } from "./imageViewer";
+import { chooseFrom, type Option } from "./outliner/popover";
 import { isItem } from "./outliner/tree";
 
 /** The empty lines an image follows directly in an outline item (every item
@@ -66,6 +70,7 @@ export class ImageView implements NodeView {
   dom: HTMLElement;
   private img: HTMLImageElement;
   private handle: HTMLElement;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private node: PMNode,
@@ -87,6 +92,13 @@ export class ImageView implements NodeView {
     this.dom.append(this.img, this.handle);
     this.show(clampScale(node.attrs.scale));
 
+    let holdStart: { x: number; y: number; id: number } | null = null;
+    let longPressed = false;
+    const cancelHold = () => {
+      clearTimeout(this.holdTimer);
+      holdStart = null;
+    };
+
     this.handle.addEventListener("pointerdown", (e) => this.drag(e));
     this.handle.addEventListener("dblclick", (e) => {
       e.preventDefault();
@@ -95,7 +107,36 @@ export class ImageView implements NodeView {
     this.img.addEventListener("dblclick", () => {
       if (!isTouch()) this.open();
     });
-    this.img.addEventListener("click", () => {
+    this.img.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch" || !e.isPrimary) return cancelHold();
+      longPressed = false;
+      holdStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      clearTimeout(this.holdTimer);
+      this.holdTimer = setTimeout(() => {
+        if (!holdStart) return;
+        const { x, y } = holdStart;
+        holdStart = null;
+        longPressed = true;
+        this.showMenu(x, y);
+      }, 500);
+    });
+    this.img.addEventListener("pointermove", (e) => {
+      if (holdStart && e.pointerId === holdStart.id && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) cancelHold();
+    });
+    this.img.addEventListener("pointerup", cancelHold);
+    this.img.addEventListener("pointercancel", cancelHold);
+    this.img.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isTouch()) this.showMenu(e.clientX, e.clientY);
+    });
+    this.img.addEventListener("click", (e) => {
+      if (longPressed) {
+        longPressed = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (isTouch()) this.open();
     });
   }
@@ -146,8 +187,62 @@ export class ImageView implements NodeView {
     this.handle.addEventListener("pointercancel", end);
   }
 
+  private isReady(): boolean {
+    return !this.img.dataset.missing && this.img.complete && this.img.naturalWidth > 0;
+  }
+
+  private saveToDevice(target?: SaveImageTarget): Promise<string | null> {
+    return backend.saveImage({
+      asset: (this.node.attrs.asset as string | null) ?? null,
+      src: this.img.currentSrc || this.img.src || (this.node.attrs.src as string | null) || null,
+      name: (this.node.attrs.name as string | null) ?? (this.img.alt || null),
+      mime: (this.node.attrs.mime as string | null) ?? null,
+      target: target ?? null,
+    });
+  }
+
+  private async saveWithNotice(target?: SaveImageTarget): Promise<void> {
+    try {
+      const result = await this.saveToDevice(target);
+      if (result === null) return;
+      useShell.getState().setNotice(savedImageMessage(result));
+    } catch (err) {
+      useShell.getState().setNotice(saveImageError(err));
+    }
+  }
+
+  private deleteNode() {
+    const pos = this.getPos();
+    if (pos == null) return;
+    const node = this.view.state.doc.nodeAt(pos);
+    if (node?.type.name === "image") this.view.dispatch(this.view.state.tr.delete(pos, pos + node.nodeSize));
+  }
+
+  private showMenu(x: number, y: number) {
+    if (!this.isReady()) return;
+    type Action = "view" | "save" | "savePhotos" | "saveFiles" | "delete";
+    const options: Option<Action>[] = [{ value: "view", label: i18n.t("assets.image.view") }];
+    if (isTouch()) {
+      options.push({ value: "savePhotos", label: i18n.t("assets.image.savePhotos") });
+      options.push({ value: "saveFiles", label: i18n.t("assets.image.saveFiles") });
+    } else {
+      options.push({ value: "save", label: i18n.t("assets.image.save") });
+    }
+    if (this.view.editable) {
+      options.push({ value: "delete", label: i18n.t("assets.image.delete"), className: "danger" });
+    }
+    const anchor = { getBoundingClientRect: () => new DOMRect(x, y, 1, 1) };
+    void chooseFrom(anchor, options).then((choice) => {
+      if (choice === "view") this.open();
+      else if (choice === "save") void this.saveWithNotice();
+      else if (choice === "savePhotos") void this.saveWithNotice("photos");
+      else if (choice === "saveFiles") void this.saveWithNotice("files");
+      else if (choice === "delete") this.deleteNode();
+    });
+  }
+
   private open() {
-    if (this.img.dataset.missing || !this.img.complete || !this.img.naturalWidth) return;
+    if (!this.isReady()) return;
     const editable = this.view.editable;
     // A finger's tap would bring the keyboard up behind the viewer.
     if (isTouch()) (this.view.dom as HTMLElement).blur();
@@ -156,15 +251,13 @@ export class ImageView implements NodeView {
       alt: this.img.alt,
       scale: clampScale(this.node.attrs.scale),
       onScale: editable ? (s) => this.save(s) : undefined,
-      onDelete: editable
-        ? () => {
-            const pos = this.getPos();
-            if (pos == null) return;
-            const node = this.view.state.doc.nodeAt(pos);
-            if (node?.type.name === "image") this.view.dispatch(this.view.state.tr.delete(pos, pos + node.nodeSize));
-          }
-        : undefined,
+      onSave: (target) => this.saveToDevice(target),
+      onDelete: editable ? () => this.deleteNode() : undefined,
     });
+  }
+
+  destroy() {
+    clearTimeout(this.holdTimer);
   }
 
   update(node: PMNode): boolean {

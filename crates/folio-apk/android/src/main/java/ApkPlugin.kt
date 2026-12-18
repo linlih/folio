@@ -1,23 +1,36 @@
 package dev.folio.apk
 
+import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.webkit.WebView
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import app.tauri.PermissionState
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.FileInputStream
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -48,12 +61,24 @@ class WidgetArgs {
     lateinit var json: String
 }
 
+@InvokeArg
+class SaveImageArgs {
+    lateinit var path: String
+    lateinit var name: String
+    lateinit var mime: String
+    var target: String = "photos"
+}
+
 /** The Keystore key that seals the sync key. */
 private const val SEAL_ALIAS = "folio-sync-key"
 
 /** Downloaded update packages and the system installer, text other apps
  *  share to Folio, and the sealed sync key (lib.rs says why). */
-@TauriPlugin
+@TauriPlugin(
+    permissions = [
+        Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = "storage"),
+    ]
+)
 class ApkPlugin(first: Activity) : Plugin(first) {
     /** The activity in front. Android may destroy Folio's activity while it
      *  is in the background and keep the app running; the plugin, made
@@ -68,6 +93,12 @@ class ApkPlugin(first: Activity) : Plugin(first) {
 
     /** Deep link (`folio://...`) the page has not taken yet. */
     private var deepLink: String? = null
+
+    /** Image save waiting for Android <= 9 storage permission. */
+    private var pendingSaveImage: SaveImageArgs? = null
+
+    /** Image export waiting for SAF ACTION_CREATE_DOCUMENT picker result. */
+    private var pendingExportImage: SaveImageArgs? = null
 
     /** A package from an earlier run is either installed by now or abandoned. */
     override fun load(webView: WebView) {
@@ -230,5 +261,141 @@ class ApkPlugin(first: Activity) : Plugin(first) {
         } catch (ex: Exception) {
             invoke.reject(ex.message)
         }
+    }
+
+    @Command
+    fun saveImage(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(SaveImageArgs::class.java)
+            val src = File(args.path)
+            if (!src.isFile) {
+                invoke.reject("image file not found")
+                return
+            }
+            if (args.target == "files") {
+                pendingExportImage = args
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = args.mime.ifBlank { "image/*" }
+                    putExtra(Intent.EXTRA_TITLE, args.name)
+                }
+                startActivityForResult(invoke, intent, "onCreateImageDocument")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val location = writeImageQ(src, args.name, args.mime)
+                invoke.resolve(JSObject().apply { put("location", location) })
+                return
+            }
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+                val location = writeImageLegacy(src, args.name, args.mime)
+                invoke.resolve(JSObject().apply { put("location", location) })
+                return
+            }
+            pendingSaveImage = args
+            requestPermissionForAlias("storage", invoke, "onSaveImagePermission")
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: ex.toString())
+        }
+    }
+
+    @ActivityCallback
+    fun onCreateImageDocument(invoke: Invoke, result: ActivityResult) {
+        val args = pendingExportImage
+        pendingExportImage = null
+        if (args == null) {
+            invoke.reject("no pending image save")
+            return
+        }
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject().apply { put("location", null as String?) })
+            return
+        }
+        try {
+            val out = activity.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("could not open selected file")
+            out.use { stream ->
+                FileInputStream(File(args.path)).use { input -> input.copyTo(stream) }
+            }
+            invoke.resolve(JSObject().apply { put("location", "files") })
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: ex.toString())
+        }
+    }
+
+    @PermissionCallback
+    fun onSaveImagePermission(invoke: Invoke) {
+        val args = pendingSaveImage
+        pendingSaveImage = null
+        if (args == null) {
+            invoke.reject("no pending image save")
+            return
+        }
+        val granted = getPermissionState("storage") == PermissionState.GRANTED ||
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            invoke.reject("[permission-denied] storage permission is required to save images")
+            return
+        }
+        try {
+            val location = writeImageLegacy(File(args.path), args.name, args.mime)
+            invoke.resolve(JSObject().apply { put("location", location) })
+        } catch (ex: Exception) {
+            invoke.reject(ex.message ?: ex.toString())
+        }
+    }
+
+    private fun writeImageQ(src: File, name: String, mime: String): String {
+        val isSvg = mime.equals("image/svg+xml", ignoreCase = true)
+        val collection = if (isSvg) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val folder = (if (isSvg) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES) + "/Folio"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = activity.contentResolver
+        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("could not add image to gallery")
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw IllegalStateException("could not open gallery file")
+            out.use { stream ->
+                FileInputStream(src).use { input -> input.copyTo(stream) }
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (t: Throwable) {
+            resolver.delete(uri, null, null)
+            throw t
+        }
+        return if (isSvg) "files" else "photos"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun writeImageLegacy(src: File, name: String, mime: String): String {
+        val isSvg = mime.equals("image/svg+xml", ignoreCase = true)
+        val root = Environment.getExternalStoragePublicDirectory(if (isSvg) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES)
+        val dir = File(root, "Folio").apply { mkdirs() }
+        val dest = uniqueTargetFile(dir, name)
+        FileInputStream(src).use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        }
+        MediaScannerConnection.scanFile(activity, arrayOf(dest.absolutePath), arrayOf(mime), null)
+        return if (isSvg) "files" else "photos"
+    }
+
+    private fun uniqueTargetFile(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        if (!candidate.exists()) return candidate
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var n = 2
+        while (candidate.exists()) {
+            candidate = File(dir, "$stem ($n)$ext")
+            n++
+        }
+        return candidate
     }
 }

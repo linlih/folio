@@ -4,6 +4,7 @@ import { initCard } from "../src/docs/card";
 import { addFiles } from "../src/editor/assets";
 import { clampScale, setScale } from "../src/editor/imageView";
 import { bind, cursorAfter, device, settle, sync } from "./helpers";
+import { backend } from "../src/platform";
 
 beforeEach(() => {
   let n = 0;
@@ -15,7 +16,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   document.querySelector(".image-viewer")?.remove();
+  document.querySelector(".folio-popover")?.remove();
 });
 
 type Ed = Awaited<ReturnType<typeof bind>>["editor"];
@@ -115,6 +119,85 @@ describe("the viewer", () => {
     [...document.querySelectorAll(".image-viewer button")].find((b) => b.textContent === "Delete image")!.dispatchEvent(new MouseEvent("click"));
     await settle();
     expect(imagePos(a.editor)).toBe(-1);
+  });
+
+  it("saves the image and shows gallery or error feedback", async () => {
+    const { a } = await pair();
+    const saveSpy = vi.spyOn(backend, "saveImage").mockResolvedValueOnce("photos");
+    frame(a.editor).querySelector("img")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const saveBtn = document.querySelector<HTMLButtonElement>(".image-viewer-save")!;
+    expect(saveBtn.textContent).toBe("Save image");
+    saveBtn.click();
+    await settle();
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset: expect.stringMatching(/^[0-9a-f]{64}$/),
+        name: "shot.png",
+        mime: "image/png",
+      }),
+    );
+    expect(document.querySelector(".image-viewer-toast")?.textContent).toBe("Saved to Photos");
+
+    saveSpy.mockRejectedValueOnce(new Error("[permission-denied] storage permission is required"));
+    saveBtn.click();
+    await settle();
+    const toast = document.querySelector(".image-viewer-toast")!;
+    expect(toast.classList.contains("is-error")).toBe(true);
+    expect(toast.textContent).toContain("storage permission is required");
+  });
+
+  it("shows save button even when the card is read-only", async () => {
+    const { a } = await pair();
+    a.editor.setEditable(false);
+    frame(a.editor).querySelector("img")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(document.querySelector(".image-viewer-save")).not.toBeNull();
+    expect(document.querySelector(".image-viewer-delete")).toBeNull();
+  });
+
+  it("opens a right-click menu on desktop images to view, save, or delete", async () => {
+    const { a } = await pair();
+    const saveSpy = vi.spyOn(backend, "saveImage").mockResolvedValueOnce("/tmp/shot.png");
+    const img = frame(a.editor).querySelector("img")!;
+    img.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+    const items = [...document.querySelectorAll<HTMLButtonElement>(".folio-popover button")];
+    expect(items.map((b) => b.textContent)).toEqual(["View image", "Save image", "Delete image"]);
+    items.find((b) => b.textContent === "Save image")!.click();
+    await settle();
+    expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ name: "shot.png", target: null }));
+  });
+
+  it("offers Save to Photos and Save to Files on touch screens (viewer and long-press)", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("pointer: coarse"),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const { a } = await pair();
+    const saveSpy = vi.spyOn(backend, "saveImage").mockResolvedValue("files");
+    const img = frame(a.editor).querySelector("img")!;
+
+    // Tap opens viewer with both "Save to Photos" and "Save to Files".
+    img.click();
+    const saveBtns = [...document.querySelectorAll<HTMLButtonElement>(".image-viewer-save")];
+    expect(saveBtns.map((b) => b.textContent)).toEqual(["Save to Photos", "Save to Files"]);
+    saveBtns[1].click();
+    await settle();
+    expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ name: "shot.png", target: "files" }));
+    expect(document.querySelector(".image-viewer-toast")?.textContent).toBe("Saved to Files");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    // Long-press on touch opens the popover without opening the viewer.
+    vi.useFakeTimers();
+    const down = new Event("pointerdown", { bubbles: true }) as PointerEvent;
+    Object.defineProperties(down, { pointerType: { value: "touch" }, isPrimary: { value: true }, clientX: { value: 20 }, clientY: { value: 30 }, pointerId: { value: 1 } });
+    img.dispatchEvent(down);
+    vi.advanceTimersByTime(550);
+    vi.useRealTimers();
+    expect(document.querySelector(".image-viewer")).toBeNull();
+    const menuLabels = [...document.querySelectorAll<HTMLButtonElement>(".folio-popover button")].map((b) => b.textContent);
+    expect(menuLabels).toEqual(["View image", "Save to Photos", "Save to Files", "Delete image"]);
   });
 });
 

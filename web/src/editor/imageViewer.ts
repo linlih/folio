@@ -3,6 +3,7 @@
 // Escape or (with a finger) a swipe down closes it. Below it, the sizes the
 // image can take in its card: the only way to size it on a phone.
 
+import type { SaveImageTarget } from "../bindings/commands";
 import i18n from "../i18n";
 import { isTouch } from "../shell/phone";
 
@@ -13,7 +14,19 @@ export interface ViewerOptions {
   scale: number | null;
   /** Absent when the card cannot be changed. */
   onScale?: (scale: number | null) => void;
+  onSave?: (target?: SaveImageTarget) => Promise<string | null | void> | void;
   onDelete?: () => void;
+}
+
+export function savedImageMessage(result: string | null | void): string {
+  if (result === "photos") return i18n.t("assets.image.savedPhotos");
+  if (result === "files") return i18n.t("assets.image.savedFiles");
+  return i18n.t("assets.image.saved");
+}
+
+export function saveImageError(err: unknown): string {
+  const raw = String(err instanceof Error ? err.message : err).replace(/^\[[^\]]+\]\s*/, "");
+  return i18n.t("assets.image.saveFailed", { error: raw });
 }
 
 /** The sizes offered, in percent of the column (null: the picture's own). */
@@ -54,7 +67,26 @@ export function openImage(o: ViewerOptions): () => void {
   close.textContent = "×";
   root.append(stage, close);
 
-  if (o.onScale || o.onDelete) {
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let toastEl: HTMLDivElement | null = null;
+  const showToast = (message: string, isError = false) => {
+    if (toastTimer) clearTimeout(toastTimer);
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "image-viewer-toast";
+      toastEl.setAttribute("role", "status");
+      root.append(toastEl);
+    }
+    toastEl.textContent = message;
+    toastEl.classList.toggle("is-error", isError);
+    toastTimer = setTimeout(() => {
+      toastEl?.remove();
+      toastEl = null;
+      toastTimer = null;
+    }, isError ? 3500 : 2200);
+  };
+
+  if (o.onScale || o.onSave || o.onDelete) {
     const bar = document.createElement("div");
     bar.className = "image-viewer-bar";
     if (o.onScale) {
@@ -73,6 +105,43 @@ export function openImage(o: ViewerOptions): () => void {
         sizes.append(b);
       }
       bar.append(sizes);
+    }
+    if (o.onSave) {
+      let saving = false;
+      const saveButtons: HTMLButtonElement[] = [];
+      const addSaveButton = (label: string, target?: SaveImageTarget) => {
+        const btn = document.createElement("button");
+        btn.className = "image-viewer-save";
+        btn.textContent = label;
+        if (target) btn.dataset.target = target;
+        btn.addEventListener("click", async () => {
+          if (saving) return;
+          saving = true;
+          saveButtons.forEach((b) => (b.disabled = true));
+          btn.textContent = i18n.t("assets.image.saving");
+          try {
+            const result = await o.onSave!(target);
+            if (result === null) return;
+            showToast(savedImageMessage(result));
+          } catch (err) {
+            showToast(saveImageError(err), true);
+          } finally {
+            saving = false;
+            if (root.isConnected) {
+              saveButtons.forEach((b) => (b.disabled = false));
+              btn.textContent = label;
+            }
+          }
+        });
+        saveButtons.push(btn);
+        bar.append(btn);
+      };
+      if (isTouch()) {
+        addSaveButton(i18n.t("assets.image.savePhotos"), "photos");
+        addSaveButton(i18n.t("assets.image.saveFiles"), "files");
+      } else {
+        addSaveButton(i18n.t("assets.image.save"));
+      }
     }
     if (o.onDelete) {
       const del = document.createElement("button");
@@ -227,6 +296,7 @@ export function openImage(o: ViewerOptions): () => void {
   function done() {
     if (closeOpen !== done) return;
     closeOpen = null;
+    if (toastTimer) clearTimeout(toastTimer);
     document.removeEventListener("keydown", onKey, true);
     root.remove();
     // A finger's focus would bring the keyboard back.
