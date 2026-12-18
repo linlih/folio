@@ -176,7 +176,7 @@
     "defaultSearchScope": "默认搜索范围",
     "defaultSearchScopeHint": "每次打开全局搜索时默认选中的范围；切换标签可随时搜其他分类。",
     "pasteLinkTitle": "粘贴链接时自动获取网页标题",
-    "pasteLinkTitleHint": "将贴入的网页地址自动转为带标题超链接（[标题](url)）；按 ⌘⇧V 仍可保留纯文本链接。"
+    "pasteLinkTitleHint": "将贴入的网页地址自动转为带标题超链接（[标题](url)）；按 Cmd+Shift+V（或 Ctrl+Shift+V）粘贴为纯文本时不会提取标题。"
   },
   "error": {
     "generic": "出错了：{{message}}",

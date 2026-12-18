@@ -161,10 +161,21 @@ function pasteItems(view: EditorView, nodes: PMNode[]): boolean {
 }
 
 let plainOnce = false;
+let plainTimer: ReturnType<typeof setTimeout> | undefined;
+
+function markPlainPaste() {
+  plainOnce = true;
+  clearTimeout(plainTimer);
+  plainTimer = setTimeout(() => (plainOnce = false), 1000);
+}
+
+/** Returns whether Mod+Shift+V plain paste is armed for the next paste. */
+export const isPlainPaste = (): boolean => plainOnce;
 
 /** Consumes the pending Mod+Shift+V plain-paste flag, if active. */
 export function consumePlainPaste(): boolean {
   if (!plainOnce) return false;
+  clearTimeout(plainTimer);
   plainOnce = false;
   return true;
 }
@@ -173,12 +184,9 @@ export const OutlinePaste = Extension.create({
   name: "outlinePaste",
   addKeyboardShortcuts() {
     return {
-      // Mod+Shift+V: the next paste goes into this block as plain text.
-      "Mod-Shift-v": () => {
-        plainOnce = true;
-        setTimeout(() => (plainOnce = false), 1000);
-        return false;
-      },
+      // Mod+Shift+V: the next paste lands as plain text without fetching link titles.
+      "Mod-Shift-v": () => (markPlainPaste(), false),
+      "Mod-Shift-V": () => (markPlainPaste(), false),
     };
   },
   addProseMirrorPlugins() {
@@ -187,6 +195,13 @@ export const OutlinePaste = Extension.create({
         key: new PluginKey("outlinePaste"),
         props: {
           handleDOMEvents: {
+            keydown(_view, event) {
+              const mod = /Mac|iP(hone|[oa]d)/.test(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+              if (mod && event.shiftKey && !event.altKey && (event.code === "KeyV" || event.key.toLowerCase() === "v")) {
+                markPlainPaste();
+              }
+              return false;
+            },
             // Mod+C with nothing selected copies a reference to the current
             // block (Logseq).
             copy(view, event) {
@@ -204,6 +219,17 @@ export const OutlinePaste = Extension.create({
             const text = event.clipboardData?.getData("text/plain") ?? "";
             const html = event.clipboardData?.getData("text/html") ?? "";
             const { state } = view;
+            if (consumePlainPaste()) {
+              if (!text) return false;
+              const parts = text.replace(/\r\n/g, "\n").split("\n");
+              const nodes: PMNode[] = [];
+              parts.forEach((p, i) => {
+                if (i > 0) nodes.push(state.schema.nodes.hardBreak.create());
+                if (p) nodes.push(state.schema.text(p));
+              });
+              view.dispatch(state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).setStoredMarks([]).scrollIntoView());
+              return true;
+            }
             // A copied block reference becomes a reference again.
             const ref = text.trim().match(BLOCK_REF);
             if (ref && state.schema.nodes.blockRef) {
@@ -218,16 +244,6 @@ export const OutlinePaste = Extension.create({
             }
             // In a table, pasting cells is the table's own.
             if (!itemAt(state.selection.$head) || inTable(state)) return false;
-            if (consumePlainPaste()) {
-              const parts = text.replace(/\r\n/g, "\n").split("\n");
-              const nodes: PMNode[] = [];
-              parts.forEach((p, i) => {
-                if (i > 0) nodes.push(state.schema.nodes.hardBreak.create());
-                if (p) nodes.push(state.schema.text(p));
-              });
-              view.dispatch(state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).scrollIntoView());
-              return true;
-            }
             const fromHtml = html ? sliceToItems(state.schema, slice) : null;
             if (fromHtml) return pasteItems(view, fromHtml);
             if (!html && (MD_BLOCKS.test(text) || PARAGRAPHS.test(text.trim()))) {

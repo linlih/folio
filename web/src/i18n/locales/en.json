@@ -176,7 +176,7 @@
     "defaultSearchScope": "Default search scope",
     "defaultSearchScopeHint": "Category selected when global search opens; switch tabs anytime to search elsewhere.",
     "pasteLinkTitle": "Fetch page title when pasting a link",
-    "pasteLinkTitleHint": "Turn a pasted web address into a titled link ([title](url)); Cmd+Shift+V keeps the plain address."
+    "pasteLinkTitleHint": "Turn a pasted web address into a titled link ([title](url)); Cmd+Shift+V (or Ctrl+Shift+V) pastes it as plain text without fetching the title."
   },
   "error": {
     "generic": "Something went wrong: {{message}}",

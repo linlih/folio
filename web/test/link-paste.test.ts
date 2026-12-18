@@ -134,10 +134,33 @@ describe("link title paste", () => {
     expect(dispatchPaste(editor.view, "https://example.com/off")).toBe(false);
     expect(spy).not.toHaveBeenCalled();
 
-    // Mod+Shift+V plain paste:
+    // Mod+Shift+V plain paste (paragraph & outline blocks both insert plain text without fetching):
     setLinkPasteEnabled(true);
+    editor.commands.setContent("<p></p>");
+    editor.commands.setTextSelection(1);
     press(editor, "Mod-Shift-v");
-    expect(dispatchPaste(editor.view, "https://example.com/plain")).toBe(false);
+    expect(dispatchPaste(editor.view, "https://example.com/plain", '<a href="https://example.com/plain">Plain</a>')).toBe(true);
+    expect(editor.getText()).toBe("https://example.com/plain");
+    expect(collectLinks(editor.state.doc)).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
+
+    editor.commands.setContent("<ul><li><p></p></li></ul>");
+    editor.commands.setTextSelection(3);
+    const mac = /Mac|iP(hone|[oa]d)/.test(navigator.platform);
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "V",
+        code: "KeyV",
+        shiftKey: true,
+        metaKey: mac,
+        ctrlKey: !mac,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(dispatchPaste(editor.view, "https://example.com/outline-plain")).toBe(true);
+    expect(editor.state.doc.textContent).toBe("https://example.com/outline-plain");
+    expect(collectLinks(editor.state.doc)).toEqual([]);
     expect(spy).not.toHaveBeenCalled();
 
     // Code block:

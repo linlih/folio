@@ -8,7 +8,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/s
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import i18n from "../i18n";
 import { backend } from "../platform";
-import { consumePlainPaste } from "./outliner/paste";
+import { isPlainPaste } from "./outliner/paste";
 
 export const PASTE_LINK_TITLE_SETTING = "editor.pasteLinkTitle";
 const FETCH_TIMEOUT_MS = 5000;
@@ -177,7 +177,7 @@ export const LinkTitlePaste = Extension.create({
             const html = event.clipboardData?.getData("text/html") ?? "";
             const url = parsePastedUrl(text);
             if (!url) return false;
-            if (consumePlainPaste()) return false;
+            if (isPlainPaste()) return false;
             if (!canUpgradeLink(view.state) || hasTitledHtmlLink(html, url)) return false;
 
             const { state } = view;
