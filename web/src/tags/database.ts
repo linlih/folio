@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { docs } from "../app";
 import { cardsChanged } from "../card/actions";
-import { appendTag, setProp, type PropValue } from "../docs/card";
+import { addCardTag, setProp, type PropValue } from "../docs/card";
 import { readDatabase, type Database } from "../docs/database";
 import { workspaceDoc } from "../docs/topics";
 import { backend } from "../platform";
@@ -48,15 +48,14 @@ export async function setCardValue(cardId: string, field: string, value: PropVal
   }
 }
 
-/** A new card in a tag's database, with `#tag` as its first line and the
- *  given values (the board column it was added in). */
+/** A new card in a tag's database, tagged in its header `meta.tags` and with
+ *  the given values (the board column it was added in). */
 export async function newDatabaseCard(tag: string, title: string, values: Record<string, PropValue> = {}): Promise<string> {
   const id = await backend.createCard(title);
   const hub = docs();
   const h = await hub.open(id);
   try {
-    appendTag(h.doc, tag);
-    h.doc.commit();
+    addCardTag(h.doc, tag);
     for (const [k, v] of Object.entries(values)) setProp(h.doc, k, v);
     await h.persistence.flush();
   } finally {

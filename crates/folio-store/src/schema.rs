@@ -65,7 +65,7 @@ pub fn has_pending_migrations(conn: &Connection) -> rusqlite::Result<bool> {
 }
 
 /// Bump whenever `INDEX_TABLES` changes.
-const INDEX_VERSION: i64 = 14;
+const INDEX_VERSION: i64 = 15;
 
 const INDEX_TABLES: &str = "
   CREATE TABLE idx.cards (

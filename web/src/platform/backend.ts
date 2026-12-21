@@ -91,6 +91,8 @@ export interface Backend {
   cardTexts(ids: string[]): Promise<CardText[]>;
   /** Every [card, topic] pair (cards not in the trash). */
   cardTopicPairs(): Promise<[string, string][]>;
+  /** Every [card, tag] pair (cards not in the trash; header + body tags). */
+  cardTagPairs(): Promise<[string, string][]>;
   /** Blocks with a tag (any case), newest cards first; `via` is "tag". */
   tagged(tag: string, limit?: number): Promise<Backlink[]>;
   /** Current titles of cards (card links show them). */

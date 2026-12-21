@@ -132,6 +132,55 @@ pub fn card_topics(doc: &LoroDoc) -> Vec<String> {
     out
 }
 
+/// The card's header tags: `meta.tags`, a mergeable map from lowercase tag
+/// key to display name, so concurrent additions on two devices merge cleanly
+/// without polluting the card body.
+pub const CARD_TAGS: &str = "tags";
+
+pub fn tag_key(name: &str) -> String {
+    name.trim().trim_start_matches('#').trim().to_lowercase()
+}
+
+pub fn add_card_tag(doc: &LoroDoc, name: &str) -> LoroResult<()> {
+    let clean = name.trim().trim_start_matches('#').trim();
+    let key = clean.to_lowercase();
+    if key.is_empty() {
+        return Ok(());
+    }
+    doc.get_map(META).ensure_mergeable_map(CARD_TAGS)?.insert(&key, clean)?;
+    doc.commit();
+    Ok(())
+}
+
+pub fn remove_card_tag(doc: &LoroDoc, name: &str) -> LoroResult<()> {
+    let key = tag_key(name);
+    if key.is_empty() {
+        return Ok(());
+    }
+    doc.get_map(META).ensure_mergeable_map(CARD_TAGS)?.delete(&key)?;
+    doc.commit();
+    Ok(())
+}
+
+/// Display names of card-level tags in `meta.tags`, sorted by key.
+pub fn card_tags(doc: &LoroDoc) -> Vec<String> {
+    let Some(ValueOrContainer::Container(loro::Container::Map(m))) = doc.get_map(META).get(CARD_TAGS) else { return Vec::new() };
+    let mut pairs: Vec<(String, String)> = m
+        .keys()
+        .filter_map(|k| {
+            let key = k.to_string();
+            let val = match m.get(&key)? {
+                ValueOrContainer::Value(LoroValue::String(s)) => s.to_string(),
+                _ => return None,
+            };
+            let clean = val.trim().trim_start_matches('#').trim().to_owned();
+            (!clean.is_empty()).then_some((key, clean))
+        })
+        .collect();
+    pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    pairs.into_iter().map(|(_, v)| v).collect()
+}
+
 /// Pins a card to the sidebar (`Some(when)`) or unpins it. A meta field,
 /// so it syncs like the trash flag.
 pub fn set_pinned(doc: &LoroDoc, at: Option<i64>) -> LoroResult<()> {
@@ -707,5 +756,32 @@ mod tests {
         assert_eq!(card_topics(&doc), ["t1", "t2"]);
         remove_card_topic(&doc, "t2").unwrap();
         assert_eq!(card_topics(&doc), ["t1"]);
+
+        add_card_tag(&doc, "#互联网故事").unwrap();
+        add_card_tag(&doc, "AI").unwrap();
+        assert_eq!(card_tags(&doc), ["AI", "互联网故事"]);
+        remove_card_tag(&doc, "ai").unwrap();
+        assert_eq!(card_tags(&doc), ["互联网故事"]);
+    }
+
+    #[test]
+    fn card_tags_merge_concurrently_across_devices() {
+        let a = LoroDoc::new();
+        a.set_peer_id(1).unwrap();
+        init_card(&a, CardKind::Note, "ByteDance", 1).unwrap();
+        let b = LoroDoc::new();
+        b.set_peer_id(2).unwrap();
+        b.import(&a.export(loro::ExportMode::Snapshot).unwrap()).unwrap();
+
+        add_card_tag(&a, "互联网故事").unwrap();
+        add_card_tag(&b, "组织管理").unwrap();
+
+        let a_upd = a.export(loro::ExportMode::updates(&b.oplog_vv())).unwrap();
+        let b_upd = b.export(loro::ExportMode::updates(&a.oplog_vv())).unwrap();
+        a.import(&b_upd).unwrap();
+        b.import(&a_upd).unwrap();
+
+        assert_eq!(card_tags(&a), ["互联网故事", "组织管理"]);
+        assert_eq!(card_tags(&b), ["互联网故事", "组织管理"]);
     }
 }

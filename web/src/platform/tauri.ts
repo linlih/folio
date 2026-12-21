@@ -48,6 +48,7 @@ export function tauriBackend(): Backend {
     topicCounts: () => invoke<TopicCount[]>("topic_counts"),
     cardTexts: (ids) => invoke<CardText[]>("card_texts", { ids }),
     cardTopicPairs: () => invoke<[string, string][]>("card_topic_pairs"),
+    cardTagPairs: () => invoke<[string, string][]>("card_tag_pairs"),
     tagged: (tag, limit) => invoke<Backlink[]>("tagged", { tag, limit }),
     cardMarkdown: (id) => invoke<string>("card_markdown", { id, lang: i18n.language }),
     exportCard: (id, fileName) => invoke<string | null>("export_card", { id, fileName, lang: i18n.language }),

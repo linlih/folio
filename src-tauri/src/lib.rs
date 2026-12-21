@@ -550,6 +550,11 @@ fn card_topic_pairs(state: tauri::State<AppState>) -> CmdResult<Vec<(String, Str
 }
 
 #[tauri::command]
+fn card_tag_pairs(state: tauri::State<AppState>) -> CmdResult<Vec<(String, String)>> {
+    Ok(lock(&state)?.card_tag_pairs()?)
+}
+
+#[tauri::command]
 fn topic_counts(state: tauri::State<AppState>) -> CmdResult<Vec<folio_store::TopicCount>> {
     Ok(lock(&state)?.topic_counts()?)
 }
@@ -1434,6 +1439,7 @@ pub fn run() {
             topic_cards,
             topic_counts,
             card_topic_pairs,
+            card_tag_pairs,
             card_texts,
             pinned_cards,
             journal_days,

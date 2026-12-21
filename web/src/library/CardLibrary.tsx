@@ -1,4 +1,4 @@
-import { Brush, FolderInput, Layers, LayoutGrid, List, Plus, Search, Trash2, X, LibraryBig } from "lucide-react";
+import { Brush, FolderInput, Hash, Layers, LayoutGrid, List, Plus, Search, Trash2, X, LibraryBig } from "lucide-react";
 import { isTouch, usePhone } from "../shell/phone";
 import { PinnedSection } from "../shell/Sidebar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +11,9 @@ import { applyQuery, DEFAULT_QUERY, isEmptyCard, withoutUnsorted, type EditedWit
 import "./library.css";
 import { EmptyState } from "../shell/EmptyState";
 import { TopicPicker } from "../card/TopicRow";
-import { moveCards, setCardsTopic, useTopics } from "../docs/topics";
+import { TagPicker } from "../card/TagRow";
+import { DOC_SAVED } from "../docs/persistence";
+import { moveCards, setCardsTag, setCardsTopic, useTopics } from "../docs/topics";
 import { subTopics } from "../docs/workspace";
 import { CARDS_MIME } from "../card/drag";
 import { SubTopicStrip, TopicGrid, TopicHeader } from "./TopicGrid";
@@ -35,6 +37,10 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
   const topicExists = useTopics((s) => !topic || s.topics.some((x) => x.id === topic));
   /** Which cards are in which topics. */
   const [pairs, setPairs] = useState<[string, string][]>([]);
+  /** Which cards have which tags (inline `#tag` or header `meta.tags`). */
+  const [tagPairs, setTagPairs] = useState<[string, string][]>([]);
+  /** Selected lowercase tag keys used to cross-filter within this topic/library. */
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const topics = useTopics((s) => s.topics);
   /** The sub-topics of the topic shown. */
   const subs = useMemo(() => (topic ? subTopics(topics, topic).map((x) => x.id) : []), [topics, topic]);
@@ -47,10 +53,17 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
 
   const reload = useCallback(async () => {
     try {
-      const [all, inTopics, inbox, archived] = await Promise.all([backend.listCards(5000), backend.cardTopicPairs(), backend.inbox(), backend.inboxArchived()]);
+      const [all, inTopics, inTags, inbox, archived] = await Promise.all([
+        backend.listCards(5000),
+        backend.cardTopicPairs(),
+        backend.cardTagPairs(),
+        backend.inbox(),
+        backend.inboxArchived(),
+      ]);
       const { cards } = withoutUnsorted(all, inTopics, [...inbox, ...archived]);
       setCards(cards);
       setPairs(inTopics);
+      setTagPairs(inTags);
     } catch (e) {
       setNotice(t("error.generic", { message: String(e) }));
     }
@@ -64,6 +77,7 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
   // Another topic: what was selected belonged to the last view.
   useEffect(() => {
     setSelected(new Set());
+    setSelectedTags([]);
     setAddingSub(false);
   }, [topic]);
 
@@ -76,11 +90,13 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
     const onChange = () => void reload();
     window.addEventListener(CARDS_CHANGED, onChange);
     window.addEventListener(INBOX_CHANGED, onChange);
+    if (active) window.addEventListener(DOC_SAVED, onChange);
     return () => {
       window.removeEventListener(CARDS_CHANGED, onChange);
       window.removeEventListener(INBOX_CHANGED, onChange);
+      if (active) window.removeEventListener(DOC_SAVED, onChange);
     };
-  }, [reload]);
+  }, [active, reload]);
 
   useEffect(() => {
     backend.getLocalSetting<Partial<LibraryQuery>>(QUERY_SETTING).then(
@@ -131,11 +147,28 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
     for (const [card, x] of pairs) if (names.has(x)) out.set(card, [...(out.get(card) ?? []), names.get(x)!]);
     return out;
   }, [withSubs, topics, subs, pairs]);
+  /** Card tags indexed by card ID (`name[]`) and lowercase key `Set` for intersection filtering. */
+  const { tagsByCard, tagKeysByCard } = useMemo(() => {
+    const names = new Map<string, string[]>();
+    const keys = new Map<string, Set<string>>();
+    for (const [cardId, tag] of tagPairs) {
+      const list = names.get(cardId);
+      if (list) list.push(tag);
+      else names.set(cardId, [tag]);
+      let set = keys.get(cardId);
+      if (!set) {
+        set = new Set();
+        keys.set(cardId, set);
+      }
+      set.add(tag.toLowerCase());
+    }
+    return { tagsByCard: names, tagKeysByCard: keys };
+  }, [tagPairs]);
   // Home with topics shows their tiles and the cards in none; a search,
-  // and the cards from the inbox, look through every card.
+  // a tag filter, and the cards from the inbox, look through every card.
   const phone = usePhone();
   const searching = query.text.trim() !== "";
-  const home = !topic && query.grouping === "topics" && !searching;
+  const home = !topic && query.grouping === "topics" && !searching && selectedTags.length === 0;
   const inView = useMemo(() => {
     if (!cards) return null;
     if (topic) return (withSubs && subs.length > 0 ? deepByTopic : byTopic).get(topic) ?? [];
@@ -143,7 +176,34 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
     const filed = new Set(pairs.map(([c]) => c));
     return cards.filter((c) => !filed.has(c.id));
   }, [cards, topic, home, byTopic, deepByTopic, withSubs, subs, pairs]);
-  const shown = useMemo(() => (inView ? applyQuery(inView, query, i18n.language) : []), [inView, query, i18n.language]);
+  // Co-occurring tags across cards in this scope, sorted by frequency then name.
+  const tagOptions = useMemo(() => {
+    if (!inView) return [];
+    const counts = new Map<string, { key: string; name: string; count: number }>();
+    for (const c of inView) {
+      for (const name of tagsByCard.get(c.id) ?? []) {
+        const key = name.toLowerCase();
+        const entry = counts.get(key);
+        if (entry) entry.count += 1;
+        else counts.set(key, { key, name, count: 1 });
+      }
+    }
+    for (const key of selectedTags) {
+      if (!counts.has(key)) counts.set(key, { key, name: key, count: 0 });
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, i18n.language));
+  }, [inView, tagsByCard, selectedTags, i18n.language]);
+  const tagFiltered = useMemo(() => {
+    if (!inView || selectedTags.length === 0) return inView;
+    return inView.filter((c) => {
+      const keys = tagKeysByCard.get(c.id);
+      return !!keys && selectedTags.every((k) => keys.has(k));
+    });
+  }, [inView, selectedTags, tagKeysByCard]);
+  const shown = useMemo(() => (tagFiltered ? applyQuery(tagFiltered, query, i18n.language) : []), [tagFiltered, query, i18n.language]);
+  const toggleTagFilter = (key: string) => {
+    setSelectedTags((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
   const empties = useMemo(() => (cards ?? []).filter(isEmptyCard), [cards]);
 
   // Selection only holds cards that still exist.
@@ -284,6 +344,18 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
             <Layers size={14} />
             {t("topics.add")}
           </TopicPicker>
+          <TagPicker
+            taken={[]}
+            onPick={(name) => {
+              const chosen = [...selected];
+              setSelected(new Set());
+              void setCardsTag(chosen, name, true);
+            }}
+            className="button"
+          >
+            <Hash size={14} />
+            {t("tags.add")}
+          </TagPicker>
           {topic && (
             <TopicPicker
               taken={[topic]}
@@ -395,6 +467,30 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
           ))}
         </span>
       )}
+      {tagOptions.length > 0 && (
+        <div className="library-tags" role="group" aria-label={t("nav.tags")}>
+          {selectedTags.length > 0 && (
+            <button className="library-tag-chip" onClick={() => setSelectedTags([])}>
+              {t("tags.allTags")}
+            </button>
+          )}
+          {tagOptions.map((o) => {
+            const on = selectedTags.includes(o.key);
+            return (
+              <button
+                key={o.key}
+                className={`library-tag-chip${on ? " on" : ""}`}
+                aria-pressed={on}
+                onClick={() => toggleTagFilter(o.key)}
+              >
+                <Hash size={11} strokeWidth={2.2} />
+                <span>{o.name}</span>
+                <span className="library-tag-count">{o.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {topic && subs.length > 0 && !withSubs && inView?.length === 0 && <p className="empty topic-here-empty">{t("topics.noDirectCards")}</p>}
       {home && cards && cards.length > 0 && inView && (inView.length > 0 || topicCount === 0) && (
         <h2 className="library-section">{topicCount > 0 ? t("library.unfiled", { count: inView.length }) : t("library.cards")}</h2>
@@ -407,10 +503,24 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
           hint={isTouch() ? t("library.emptyHintTouch") : t("library.emptyHint", { key: keyLabel("Mod+N") })}
         />
       )}
-      {(searching || query.edited !== "all") && inView && inView.length > 0 && shown.length === 0 && <p className="empty">{t("library.noMatch")}</p>}
+      {(searching || query.edited !== "all" || selectedTags.length > 0) && inView && inView.length > 0 && shown.length === 0 && (
+        <p className="empty">
+          {selectedTags.length > 0 ? t("tags.noMatchingCards") : t("library.noMatch")}
+          {selectedTags.length > 0 && (
+            <>
+              {" "}
+              <button className="library-clear-filter" onClick={() => setSelectedTags([])}>
+                {t("tags.clearFilter")}
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {shown.length > 0 && query.view === "grid" && (
         <ul className={`library-grid${selecting ? " selecting" : ""}`}>
-          {shown.map((c) => (
+          {shown.map((c) => {
+            const cardTags = tagsByCard.get(c.id);
+            return (
             <li key={c.id} className={`library-tile${selected.has(c.id) ? " selected" : ""}`} draggable={!touch} onDragStart={(e) => dragCards(e, c.id)} onContextMenu={(e) => pressCard(e, c.id)}>
               <button className="library-tile-open" onClick={(e) => clickCard(c, e)}>
                 <span className={`library-title${c.title ? "" : " untitled"}`}>{c.title || t("library.untitled")}</span>
@@ -420,6 +530,16 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
                     {when(c.updatedAt)}
                   </time>
                   {subOf.has(c.id) && <span className="library-tile-topic">{subOf.get(c.id)!.join(t("topics.sep"))}</span>}
+                  {cardTags && cardTags.length > 0 && (
+                    <span className="library-tile-tags">
+                      {cardTags.slice(0, 2).map((tag) => (
+                        <span key={tag} className="library-card-tag">
+                          #{tag}
+                        </span>
+                      ))}
+                      {cardTags.length > 2 && <span className="library-card-tag">+{cardTags.length - 2}</span>}
+                    </span>
+                  )}
                 </span>
               </button>
               <input
@@ -431,12 +551,15 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
                 readOnly
               />
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {shown.length > 0 && query.view === "list" && (
         <ul className={`library-list${selecting ? " selecting" : ""}`}>
-          {shown.map((c) => (
+          {shown.map((c) => {
+            const cardTags = tagsByCard.get(c.id);
+            return (
             <li key={c.id} className={`library-row${selected.has(c.id) ? " selected" : ""}`} draggable={!touch} onDragStart={(e) => dragCards(e, c.id)} onContextMenu={(e) => pressCard(e, c.id)}>
               <input
                 type="checkbox"
@@ -450,6 +573,16 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
                 <span className={`library-title${c.title ? "" : " untitled"}`}>{c.title || t("library.untitled")}</span>
                 {c.preview && <span className="library-preview">{c.preview}</span>}
                 {subOf.has(c.id) && <span className="library-tile-topic">{subOf.get(c.id)!.join(t("topics.sep"))}</span>}
+                {cardTags && cardTags.length > 0 && (
+                  <span className="library-tile-tags">
+                    {cardTags.slice(0, 3).map((tag) => (
+                      <span key={tag} className="library-card-tag">
+                        #{tag}
+                      </span>
+                    ))}
+                    {cardTags.length > 3 && <span className="library-card-tag">+{cardTags.length - 3}</span>}
+                  </span>
+                )}
               </button>
               <span className="library-dates">
                 <time title={t("library.sortBy.updated")}>{when(c.updatedAt)}</time>
@@ -458,7 +591,8 @@ export function CardLibrary({ active = true }: { active?: boolean }) {
                 </time>
               </span>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

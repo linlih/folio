@@ -551,7 +551,17 @@
     "renamed_other": "已把 {{count}} 处 #{{from}} 改成 #{{to}}",
     "merged_one": "已把 #{{from}} 合并到 #{{to}}（{{count}} 处）",
     "merged_other": "已把 #{{from}} 合并到 #{{to}}（{{count}} 处）",
-    "badName": "标签名不能有空格或标点。"
+    "badName": "标签名不能有空格或标点。",
+    "add": "添加标签",
+    "search": "搜索或新建标签",
+    "create": "新建标签 #{{name}}",
+    "none": "输入名字新建标签",
+    "remove": "移除标签 #{{name}}",
+    "allTags": "全部标签",
+    "filterByTopic": "按主题筛选",
+    "allTopics": "全部主题",
+    "noMatchingCards": "没有同时符合当前筛选条件的卡片",
+    "clearFilter": "清除筛选"
   },
   "markdown": {
     "copy": "复制为 Markdown",

@@ -1369,6 +1369,25 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Every (card_id, canonical_tag_name) pair of cards not in the trash
+    /// (merging header `meta.tags` and inline body tags, deduplicated per card).
+    pub fn card_tag_pairs(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT t.card_id,
+                    COALESCE(
+                      (SELECT t2.name FROM idx.tags t2 JOIN idx.cards c2 ON c2.card_id = t2.card_id
+                        WHERE t2.tag = t.tag AND c2.deleted_at IS NULL ORDER BY c2.updated_at DESC LIMIT 1),
+                      t.name
+                    )
+               FROM idx.tags t JOIN idx.cards c ON c.card_id = t.card_id
+              WHERE c.deleted_at IS NULL
+              GROUP BY t.card_id, t.tag
+              ORDER BY t.card_id, t.tag",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// How many cards (not in the trash) each topic has, by topic id.
     pub fn topic_counts(&self) -> Result<Vec<TopicCount>> {
         let mut stmt = self.conn.prepare_cached(
@@ -1382,23 +1401,37 @@ impl Store {
     /// Blocks with a tag (any case), newest first: a journal day by its
     /// date, so going back to add to an old day does not move it up; other
     /// cards by when they were last edited. Within a card, in document order.
+    /// Blocks with a tag (any case), newest first: a journal day by its
+    /// date, so going back to add to an old day does not move it up; other
+    /// cards by when they were last edited. Within a card, in document order.
+    /// Cards carrying the tag only in `meta.tags` appear once with `bid = ""`
+    /// and the card's preview as `text`.
     pub fn tagged(&self, tag: &str, limit: u32) -> Result<Vec<Backlink>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT b.card_id, c.title, c.kind, b.bid, b.text, 'tag', c.updated_at
+            "SELECT t.card_id, c.title, c.kind, COALESCE(b.bid, ''),
+                    CASE WHEN t.bid = '' THEN c.preview ELSE b.text END, 'tag', c.updated_at
                FROM idx.tags t
-               JOIN idx.blocks b ON b.card_id = t.card_id AND b.bid = t.bid
+               LEFT JOIN idx.blocks b ON b.card_id = t.card_id AND b.bid = t.bid
                JOIN idx.cards c ON c.card_id = t.card_id
               WHERE t.tag = ?1 AND c.deleted_at IS NULL
-              GROUP BY b.card_id, b.bid
+                AND (
+                  (t.bid != '' AND b.bid IS NOT NULL)
+                  OR (t.bid = '' AND NOT EXISTS (
+                    SELECT 1 FROM idx.tags t2 WHERE t2.card_id = t.card_id AND t2.tag = t.tag AND t2.bid != ''
+                  ))
+                )
+              GROUP BY t.card_id, COALESCE(b.bid, '')
               ORDER BY CASE WHEN c.kind = 'journal' THEN substr(c.card_id, 9)
                             ELSE date(c.updated_at / 1000, 'unixepoch', 'localtime') END DESC,
-                       c.updated_at DESC, b.card_id, b.rowid
+                       c.updated_at DESC, t.card_id, COALESCE(b.rowid, 0)
               LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![tag_key(tag), limit], backlink_row)?;
         let mut rows: Vec<Backlink> = rows.collect::<std::result::Result<_, _>>()?;
         for row in &mut rows {
-            row.children = self.child_blocks(&row.card_id, &row.bid)?;
+            if !row.bid.is_empty() {
+                row.children = self.child_blocks(&row.card_id, &row.bid)?;
+            }
         }
         Ok(rows)
     }
@@ -1627,6 +1660,7 @@ impl Store {
         )?;
         let x = folio_core::index::extract(self.doc_mut(id, DocKind::Card)?);
         let topics = card::card_topics(self.doc_mut(id, DocKind::Card)?);
+        let card_tags = card::card_tags(self.doc_mut(id, DocKind::Card)?);
         let tx = self.conn.unchecked_transaction()?;
         for table in ["blocks", "links", "refs", "fts", "tags", "query_tags", "card_topics", "asset_refs"] {
             let column = match table {
@@ -1672,6 +1706,12 @@ impl Store {
             tx.execute(
                 "INSERT INTO idx.tags(card_id, bid, tag, name) VALUES (?1, ?2, ?3, ?4)",
                 params![id.as_str(), bid, tag_key(name), name],
+            )?;
+        }
+        for name in &card_tags {
+            tx.execute(
+                "INSERT INTO idx.tags(card_id, bid, tag, name) VALUES (?1, '', ?2, ?3)",
+                params![id.as_str(), tag_key(name), name],
             )?;
         }
         for (bid, tag) in &x.query_tags {
@@ -2432,6 +2472,43 @@ mod tests {
         assert_eq!(ids(s.topic_cards("topic-invest").unwrap()), [note.to_string()]);
         s.trash_card(&note, 6).unwrap();
         assert!(s.topic_cards("topic-invest").unwrap().is_empty());
+    }
+
+    #[test]
+    fn card_level_tags_index_alongside_body_tags_and_deduplicate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let bytedance = s.create_card(CardKind::Note, "字节跳动故事", 1).unwrap();
+        let doc = s.doc_mut(&bytedance, DocKind::Card).unwrap().clone();
+        card::add_card_tag(&doc, "互联网故事").unwrap();
+        card::add_card_tag(&doc, "组织管理").unwrap();
+        card::append_paragraph(&doc, "早期增长与组织演化").unwrap();
+        s.apply_update(&bytedance, DocKind::Card, &doc.export(loro::ExportMode::Snapshot).unwrap(), Origin::Local, 2).unwrap();
+        s.set_card_topic(&bytedance, "topic-social", true, 2).unwrap();
+
+        let hybrid = write_tagged(&mut s, "3Q大战", &[("b1", "平台转折 ", &["互联网故事"])], 3);
+        let hdoc = s.doc_mut(&hybrid, DocKind::Card).unwrap().clone();
+        card::add_card_tag(&hdoc, "互联网故事").unwrap();
+        s.apply_update(&hybrid, DocKind::Card, &hdoc.export(loro::ExportMode::Snapshot).unwrap(), Origin::Local, 4).unwrap();
+
+        assert_eq!(s.tag_cards("互联网故事").unwrap().len(), 2);
+        let mut pairs = s.card_tag_pairs().unwrap();
+        pairs.sort();
+        assert_eq!(
+            pairs,
+            vec![
+                (bytedance.to_string(), "互联网故事".to_owned()),
+                (bytedance.to_string(), "组织管理".to_owned()),
+                (hybrid.to_string(), "互联网故事".to_owned()),
+            ]
+        );
+        let blocks = s.tagged("互联网故事", 10).unwrap();
+        assert_eq!(blocks.len(), 2);
+        let bd_row = blocks.iter().find(|r| r.card_id == bytedance.as_str()).unwrap();
+        assert_eq!(bd_row.bid, "");
+        assert_eq!(bd_row.text, "早期增长与组织演化");
+        let hy_row = blocks.iter().find(|r| r.card_id == hybrid.as_str()).unwrap();
+        assert_eq!(hy_row.bid, "b1");
     }
 
     #[test]

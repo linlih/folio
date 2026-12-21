@@ -9,7 +9,7 @@ import { CARDS_CHANGED, cardsChanged } from "../card/actions";
 import { backend } from "../platform";
 import type { DocHandle } from "./hub";
 import { DOC_SAVED } from "./persistence";
-import { addCardTopic, readCardTopics, removeCardTopic } from "./card";
+import { addCardTag, addCardTopic, readCardTopics, removeCardTag, removeCardTopic } from "./card";
 import { boardId } from "./board";
 import { createBoard, createTopic, deleteTopic, hasBoard, moveTopic, readBoards, readTopics, subTopics, WORKSPACE_ID, type BoardInfo, type Topic } from "./workspace";
 
@@ -79,6 +79,19 @@ export async function setCardsTopic(cardIds: string[], topic: string, on: boolea
     const h = await hub.open(id);
     if (on) addCardTopic(h.doc, topic);
     else removeCardTopic(h.doc, topic);
+    await h.persistence.flush();
+    await hub.release(id);
+  }
+  cardsChanged();
+}
+
+/** Adds or removes a header tag across cards through their replicas. */
+export async function setCardsTag(cardIds: string[], tag: string, on: boolean) {
+  const hub = docs();
+  for (const id of cardIds) {
+    const h = await hub.open(id);
+    if (on) addCardTag(h.doc, tag);
+    else removeCardTag(h.doc, tag);
     await h.persistence.flush();
     await hub.release(id);
   }

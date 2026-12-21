@@ -71,20 +71,27 @@
 @keyframes folio-flash { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
 .folio-flash { animation: folio-flash 1.6s ease-out; border-radius: 4px; }
 
-/* The card's topics under its title (card/TopicRow.tsx). */
-.topic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: var(--measure); margin: -2px 0 14px; font: 12.5px var(--font-ui); }
+/* The card's topics and tags under its title (card/TopicRow.tsx, TagRow.tsx). */
+.card-classifications { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: var(--measure); margin: -2px 0 14px; font: 12.5px var(--font-ui); }
+.topic-row, .tag-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font: 12.5px var(--font-ui); }
 .topic-chip { display: inline-flex; align-items: center; border-radius: 999px; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); }
-.topic-chip-name { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 9px; color: inherit; }
-.topic-chip-remove { display: grid; place-items: center; width: 18px; height: 18px; margin-right: 3px; border-radius: 50%; color: inherit; opacity: 0; }
-.topic-chip:hover .topic-chip-remove, .topic-chip-remove:focus-visible { opacity: 0.8; }
+.topic-chip-name, .tag-chip-name { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 9px; color: inherit; }
+.topic-chip-remove, .tag-chip-remove { display: grid; place-items: center; width: 18px; height: 18px; margin-right: 3px; border-radius: 50%; color: inherit; opacity: 0; }
+.topic-chip:hover .topic-chip-remove, .topic-chip-remove:focus-visible,
+.tag-chip:hover .tag-chip-remove, .tag-chip-remove:focus-visible { opacity: 0.8; }
 .topic-chip-remove:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.topic-add { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; color: var(--muted); opacity: 0.7; }
-.topic-add.compact { padding: 3px 6px; }
-.topic-add:hover, .topic-add[data-popup-open] { background: var(--hover); color: var(--text); opacity: 1; }
+.tag-chip { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--secondary); }
+.tag-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--ink) 18%, var(--paper)); }
+.tag-chip-remove:hover { background: var(--hover); color: var(--text); }
+.topic-add, .tag-add { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; color: var(--muted); opacity: 0.7; }
+.topic-add.compact, .tag-add.compact { padding: 3px 6px; }
+.topic-add:hover, .topic-add[data-popup-open],
+.tag-add:hover, .tag-add[data-popup-open] { background: var(--hover); color: var(--text); opacity: 1; }
 /* Only where there is a mouse: on a touch screen iOS treats a tap that
    reveals content on hover as a hover alone, and swallows the tap. */
 @media (hover: hover) {
-  .card-page:not(:hover) .topic-add:not(.compact):not([data-popup-open]) { opacity: 0; }
+  .card-page:not(:hover) .topic-add:not(.compact):not([data-popup-open]),
+  .card-page:not(:hover) .tag-add:not(.compact):not([data-popup-open]) { opacity: 0; }
 }
 .topic-picker { width: 260px; padding: 6px; }
 .topic-picker input { width: 100%; margin-bottom: 4px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--text); font: 13px var(--font-ui); outline: none; }

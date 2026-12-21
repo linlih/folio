@@ -1,6 +1,6 @@
 import { LoroDoc } from "loro-crdt";
 import type { AssetEvent, BackupInfo, Backlink, CardRow, ChildBlock, JournalDay, SearchHit, TaskRow } from "../bindings/commands";
-import { appendBlocks, bodyLines, dayLines, initCard, preview, readCardTopics, readMeta, readProps, setClip, setDeleted, setInboxPlace, setPinned } from "../docs/card";
+import { appendBlocks, bodyLines, dayLines, initCard, preview, readCardTags, readCardTopics, readMeta, readProps, setClip, setDeleted, setInboxPlace, setPinned } from "../docs/card";
 import { isJournalId, journalDate, localDate, uuidv7 } from "../docs/ids";
 import { extractIndex } from "../docs/index";
 import { isBoardId } from "../docs/board";
@@ -20,8 +20,12 @@ export const MEMORY_API_PEER = "3";
  *  the same behaviour as folio-store (single write path, trash, journal days).
  *  Everything is gone on reload. */
 export function memoryBackend(now: () => number = Date.now): Backend {
-
   const docs = new Map<string, { doc: LoroDoc; updatedAt: number }>();
+
+  const allDocTags = (doc: LoroDoc): [string, string][] => [
+    ...extractIndex(doc).tags,
+    ...readCardTags(doc).map((t): [string, string] => ["", t]),
+  ];
   /** Deleted for good: later updates are dropped, as the host does. */
   const purged = new Set<string>();
   const settings = new Map<string, unknown>();
@@ -142,7 +146,7 @@ export function memoryBackend(now: () => number = Date.now): Backend {
       return cards()
         .filter(([, e]) => {
           const x = extractIndex(e.doc);
-          return x.tags.some(([, name]) => name.trim().toLowerCase() === key) || !!x.queryTags?.some(([, t]) => t.trim().toLowerCase() === key);
+          return allDocTags(e.doc).some(([, name]) => name.trim().toLowerCase() === key) || !!x.queryTags?.some(([, t]) => t.trim().toLowerCase() === key);
         })
         .map(([id]) => id)
         .sort();
@@ -150,7 +154,7 @@ export function memoryBackend(now: () => number = Date.now): Backend {
     tagCards: async (tag) => {
       const key = tag.trim().toLowerCase();
       return live()
-        .filter(([id, e]) => !isJournalId(id) && extractIndex(e.doc).tags.some(([, name]) => name.trim().toLowerCase() === key))
+        .filter(([id, e]) => !isJournalId(id) && allDocTags(e.doc).some(([, name]) => name.trim().toLowerCase() === key))
         .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
         .map(([id, e]) => {
           const m = readMeta(e.doc);
@@ -193,7 +197,8 @@ export function memoryBackend(now: () => number = Date.now): Backend {
       runQuery(
         live().map(([id, e]) => {
           const m = readMeta(e.doc);
-          return { id, kind: m.kind, title: m.title, preview: cardPreview(e.doc), createdAt: m.createdAt, updatedAt: e.updatedAt, inboxAt: m.inboxAt, archivedAt: m.archivedAt, fromInbox: m.inboxAt === null ? m.inboxFrom : null, topics: readCardTopics(e.doc), index: extractIndex(e.doc) };
+          const x = extractIndex(e.doc);
+          return { id, kind: m.kind, title: m.title, preview: cardPreview(e.doc), createdAt: m.createdAt, updatedAt: e.updatedAt, inboxAt: m.inboxAt, archivedAt: m.archivedAt, fromInbox: m.inboxAt === null ? m.inboxFrom : null, topics: readCardTopics(e.doc), index: { ...x, tags: allDocTags(e.doc) } };
         }),
         q,
       ),
@@ -274,7 +279,7 @@ export function memoryBackend(now: () => number = Date.now): Backend {
         if (filter.scope === "cards" && (journal || inInbox)) continue;
         if (filter.scope === "inbox" && (journal || !inInbox)) continue;
         const x = extractIndex(e.doc);
-        if (tag && !x.tags.some(([, name]) => name.toLowerCase() === tag)) continue;
+        if (tag && !allDocTags(e.doc).some(([, name]) => name.toLowerCase() === tag)) continue;
         const clip = m.clip ? `\n${m.clip.site}\n${m.clip.author}\n${m.clip.excerpt}` : "";
         const hit = { cardId: cid, cardTitle: m.title, cardKind: m.kind, updatedAt: e.updatedAt };
         if (all(m.title + clip)) titles.push({ ...hit, bid: null, text: m.title });
@@ -311,7 +316,7 @@ export function memoryBackend(now: () => number = Date.now): Backend {
     tags: async (limit = 200) => {
       const by = new Map<string, { name: string; blocks: number; cards: Set<string>; lastUsed: number }>();
       for (const [cid, e] of [...live()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)) {
-        for (const [, name] of extractIndex(e.doc).tags) {
+        for (const [, name] of allDocTags(e.doc)) {
           const key = name.trim().toLowerCase();
           const t = by.get(key) ?? { name, blocks: 0, cards: new Set<string>(), lastUsed: 0 };
           // Oldest first, so the newest card's spelling wins.
@@ -340,6 +345,23 @@ export function memoryBackend(now: () => number = Date.now): Backend {
         return [{ id, title: m.title, text: bodyLines(e.doc).join("\n"), deleted: m.deletedAt !== null }];
       }),
     cardTopicPairs: async () => live().flatMap(([id, e]) => readCardTopics(e.doc).map((t): [string, string] => [id, t])),
+    cardTagPairs: async () => {
+      const canonical = new Map<string, string>();
+      for (const [, e] of [...live()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)) {
+        for (const [, name] of allDocTags(e.doc)) canonical.set(name.trim().toLowerCase(), name);
+      }
+      const out: [string, string][] = [];
+      for (const [id, e] of live()) {
+        const seen = new Set<string>();
+        for (const [, name] of allDocTags(e.doc)) {
+          const k = name.trim().toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          out.push([id, canonical.get(k) ?? name]);
+        }
+      }
+      return out;
+    },
     topicCounts: async () => {
       const counts = new Map<string, number>();
       for (const [, e] of live()) for (const t of readCardTopics(e.doc)) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -354,10 +376,13 @@ export function memoryBackend(now: () => number = Date.now): Backend {
       const order = [...live()].sort(([ia, a], [ib, b]) => day(ib, b.updatedAt).localeCompare(day(ia, a.updatedAt)) || b.updatedAt - a.updatedAt);
       for (const [cid, e] of order) {
         const x = extractIndex(e.doc);
+        const allTags = allDocTags(e.doc);
         const bids = new Set(x.tags.filter(([, name]) => name.trim().toLowerCase() === key).map(([bid]) => bid));
         const m = readMeta(e.doc);
+        let matchedBlock = false;
         for (const b of x.blocks) {
           if (!bids.has(b.bid)) continue;
+          matchedBlock = true;
           // Blocks come in document order, so the ones under it follow it.
           const children: ChildBlock[] = [];
           const depth = new Map([[b.bid, 0]]);
@@ -368,6 +393,9 @@ export function memoryBackend(now: () => number = Date.now): Backend {
             children.push({ bid: c.bid, depth: d + 1, text: c.text });
           }
           out.push({ cardId: cid, cardTitle: m.title, cardKind: m.kind, bid: b.bid, text: b.text, via: "tag", ...(children.length > 0 && { children }) });
+        }
+        if (!matchedBlock && allTags.some(([bid, name]) => !bid && name.trim().toLowerCase() === key)) {
+          out.push({ cardId: cid, cardTitle: m.title, cardKind: m.kind, bid: "", text: cardPreview(e.doc), via: "tag" });
         }
       }
       return out.slice(0, limit);

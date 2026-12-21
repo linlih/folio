@@ -1,12 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
 import { Columns3, Hash, MoreHorizontal, Rows3, Table2 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Backlink } from "../bindings/commands";
 import { byCard, Group } from "../card/Backlinks";
 import { CARDS_CHANGED } from "../card/actions";
 import { setView, tagKey, type ViewMode } from "../docs/database";
 import { DOC_SAVED } from "../docs/persistence";
+import { topicPath, useTopics } from "../docs/topics";
+import { subTopics } from "../docs/workspace";
 import { backend } from "../platform";
 import { ChooseTopic, NameInput } from "../library/TopicGrid";
 import { EmptyState } from "../shell/EmptyState";
@@ -25,6 +27,37 @@ export function TagView({ name, active }: { name: string; active: boolean }) {
   const { t } = useTranslation();
   const db = useDatabase(name);
   const [rows, change] = useRows(name, active);
+  const topics = useTopics((s) => s.topics);
+  const [topicPairs, setTopicPairs] = useState<[string, string][]>([]);
+  const [topicId, setTopicId] = useState("");
+  useEffect(() => {
+    if (!active) return;
+    let dead = false;
+    const loadTopics = () =>
+      void backend.cardTopicPairs().then((p) => {
+        if (!dead) setTopicPairs(p);
+      });
+    loadTopics();
+    window.addEventListener(CARDS_CHANGED, loadTopics);
+    window.addEventListener(DOC_SAVED, loadTopics);
+    return () => {
+      dead = true;
+      window.removeEventListener(CARDS_CHANGED, loadTopics);
+      window.removeEventListener(DOC_SAVED, loadTopics);
+    };
+  }, [active]);
+  useEffect(() => {
+    if (topicId && !topics.some((x) => x.id === topicId)) setTopicId("");
+  }, [topicId, topics]);
+  const allowedCards = useMemo(() => {
+    if (!topicId) return null;
+    const valid = new Set([topicId, ...subTopics(topics, topicId).map((s) => s.id)]);
+    return new Set(topicPairs.filter(([, tid]) => valid.has(tid)).map(([cid]) => cid));
+  }, [topicId, topics, topicPairs]);
+  const filteredRows = useMemo(
+    () => (rows && allowedCards ? rows.filter((r) => allowedCards.has(r.id)) : rows),
+    [rows, allowedCards],
+  );
   const mode = db?.view.mode ?? "blocks";
   const modes: { mode: ViewMode; icon: ReactNode }[] = [
     { mode: "table", icon: <Table2 size={14} /> },
@@ -36,7 +69,7 @@ export function TagView({ name, active }: { name: string; active: boolean }) {
       <header className="page-header">
         <TagTitle name={name} />
         {/* The table's count: it leaves out journal days, which 段落 counts below. */}
-        {rows && mode !== "blocks" && <span className="page-meta">{t("db.cards", { count: rows.length })}</span>}
+        {filteredRows && mode !== "blocks" && <span className="page-meta">{t("db.cards", { count: filteredRows.length })}</span>}
       </header>
       <div className="db-toolbar">
         <div className="db-modes" role="tablist">
@@ -53,17 +86,39 @@ export function TagView({ name, active }: { name: string; active: boolean }) {
             </button>
           ))}
         </div>
-        {mode !== "blocks" && db && <AddField tag={name} label={t("db.addField")} count={rows?.length} />}
+        {topics.length > 0 && (
+          <label className="library-select db-topic-filter">
+            <span>{t("tags.filterByTopic")}</span>
+            <select aria-label={t("tags.filterByTopic")} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+              <option value="">{t("tags.allTopics")}</option>
+              {topics.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {topicPath(topics, x.id) ?? x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mode !== "blocks" && db && <AddField tag={name} label={t("db.addField")} count={filteredRows?.length} />}
       </div>
-      {mode !== "blocks" && db && db.fields.length === 0 && rows && rows.length > 0 && <p className="sync-hint db-intro">{t("db.intro", { name })}</p>}
+      {mode !== "blocks" && db && db.fields.length === 0 && filteredRows && filteredRows.length > 0 && <p className="sync-hint db-intro">{t("db.intro", { name })}</p>}
       {mode === "blocks" ? (
-        <TaggedBlocks name={name} active={active} />
-      ) : rows?.length === 0 ? (
-        <EmptyState icon={<Hash size={28} strokeWidth={1.5} />} title={t("db.empty")} hint={t("db.emptyHint", { name })} />
+        <TaggedBlocks name={name} active={active} allowedCards={allowedCards} onClearTopic={topicId ? () => setTopicId("") : undefined} />
+      ) : filteredRows?.length === 0 ? (
+        rows && rows.length > 0 && topicId ? (
+          <p className="empty">
+            {t("tags.noMatchingCards")}{" "}
+            <button className="library-clear-filter" onClick={() => setTopicId("")}>
+              {t("tags.clearFilter")}
+            </button>
+          </p>
+        ) : (
+          <EmptyState icon={<Hash size={28} strokeWidth={1.5} />} title={t("db.empty")} hint={t("db.emptyHint", { name })} />
+        )
       ) : (
         db &&
-        rows &&
-        (mode === "board" ? <BoardView tag={name} db={db} rows={rows} change={change} /> : <TableView tag={name} db={db} rows={rows} change={change} />)
+        filteredRows &&
+        (mode === "board" ? <BoardView tag={name} db={db} rows={filteredRows} change={change} /> : <TableView tag={name} db={db} rows={filteredRows} change={change} />)
       )}
     </div>
   );
@@ -169,7 +224,17 @@ function TagTitle({ name }: { name: string }) {
 }
 
 /** Every block tagged with it, grouped by card, newest first. */
-function TaggedBlocks({ name, active }: { name: string; active: boolean }) {
+function TaggedBlocks({
+  name,
+  active,
+  allowedCards,
+  onClearTopic,
+}: {
+  name: string;
+  active: boolean;
+  allowedCards: Set<string> | null;
+  onClearTopic?: () => void;
+}) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Backlink[] | null>(null);
   const load = useCallback(() => backend.tagged(name).then(setRows, () => setRows([])), [name]);
@@ -186,12 +251,20 @@ function TaggedBlocks({ name, active }: { name: string; active: boolean }) {
   }, [active, load]);
   // A tagged block under another one shows there, not again on its own.
   const nested = new Set(rows?.flatMap((r) => (r.children ?? []).map((c) => `${r.cardId}:${c.bid}`)));
-  const shown = rows?.filter((r) => !nested.has(`${r.cardId}:${r.bid}`));
+  const shown = rows?.filter((r) => !nested.has(`${r.cardId}:${r.bid}`) && (!allowedCards || allowedCards.has(r.cardId)));
   const groups = shown ? byCard(shown) : [];
   return (
     <>
       {shown && <p className="page-meta db-intro">{t("tags.count", { blocks: shown.length, cards: groups.length })}</p>}
       {rows?.length === 0 && <EmptyState icon={<Hash size={28} strokeWidth={1.5} />} title={t("tags.empty")} hint={t("tags.emptyHint", { name })} />}
+      {rows && rows.length > 0 && shown?.length === 0 && onClearTopic && (
+        <p className="empty">
+          {t("tags.noMatchingCards")}{" "}
+          <button className="library-clear-filter" onClick={onClearTopic}>
+            {t("tags.clearFilter")}
+          </button>
+        </p>
+      )}
       {groups.length > 0 && (
         <section className="backlinks tag-blocks">
           <ul>

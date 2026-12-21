@@ -5,7 +5,7 @@
 
 /* A tag's database (tags/TagView.tsx, DatabaseViews.tsx): wider than text. */
 .page.tag-page.wide { max-width: min(1200px, 100%); }
-.db-toolbar { display: flex; align-items: center; gap: 12px; margin: -6px 0 14px; }
+.db-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -6px 0 14px; }
 /* The view switcher, 添加属性 and the board's buttons are one family:
  * 32px tall, quiet text, the icons lighter still. */
 .db-toolbar .db-add-field { margin-left: auto; }

@@ -4,6 +4,7 @@ import { isPinned, setPin, usePins } from "./pins";
 import { cardsChanged, moveToTrash } from "./actions";
 import { isTemplate, markTemplate, useTemplates } from "./templates";
 import { TopicRow } from "./TopicRow";
+import { TagRow } from "./TagRow";
 import { ClipSource } from "./ClipSource";
 import { CardFields } from "./CardFields";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -358,7 +359,12 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
           </div>
         )}
         {handle && <TitleChange cardId={cardId} />}
-        {handle && <TopicRow handle={handle} />}
+        {handle && (
+          <div className="card-classifications">
+            <TopicRow handle={handle} />
+            <TagRow handle={handle} />
+          </div>
+        )}
         {handle && <ClipSource handle={handle} />}
         {handle && <CardFields handle={handle} />}
         <div className="card-body-area" onMouseDown={clickBelow}>

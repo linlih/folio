@@ -551,7 +551,17 @@
     "renamed_other": "Changed {{count}} #{{from}} to #{{to}}",
     "merged_one": "Merged #{{from}} into #{{to}} ({{count}} place)",
     "merged_other": "Merged #{{from}} into #{{to}} ({{count}} places)",
-    "badName": "A tag name has no spaces or punctuation."
+    "badName": "A tag name has no spaces or punctuation.",
+    "add": "Add tag",
+    "search": "Search or create a tag",
+    "create": "Create tag #{{name}}",
+    "none": "Type a name to create a tag",
+    "remove": "Remove tag #{{name}}",
+    "allTags": "All tags",
+    "filterByTopic": "Filter by topic",
+    "allTopics": "All topics",
+    "noMatchingCards": "No cards match the current filters",
+    "clearFilter": "Clear filters"
   },
   "markdown": {
     "copy": "Copy as Markdown",

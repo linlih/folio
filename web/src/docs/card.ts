@@ -187,6 +187,42 @@ export function removeCardTopic(doc: LoroDoc, topic: string) {
   doc.commit({ origin: `${META_ORIGIN}topic` });
 }
 
+/** Card-level header tags: `meta.tags`, a mergeable map from lowercase key
+ *  to display name (mirrors `folio_core::card::CARD_TAGS`). */
+const CARD_TAGS = "tags";
+
+export const cleanTag = (name: string) => name.trim().replace(/^#+/, "").trim();
+export const tagKeyOf = (name: string) => cleanTag(name).toLowerCase();
+
+export function readCardTags(doc: LoroDoc): string[] {
+  const m = doc.getMap(META).get(CARD_TAGS);
+  if (!(m instanceof LoroMap)) return [];
+  const pairs: [string, string][] = [];
+  for (const k of m.keys()) {
+    const v = m.get(k);
+    if (typeof v !== "string") continue;
+    const clean = cleanTag(v);
+    if (clean) pairs.push([k, clean]);
+  }
+  pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return pairs.map(([, v]) => v);
+}
+
+export function addCardTag(doc: LoroDoc, name: string) {
+  const clean = cleanTag(name);
+  const key = clean.toLowerCase();
+  if (!key) return;
+  doc.getMap(META).ensureMergeableMap(CARD_TAGS).set(key, clean);
+  doc.commit({ origin: `${META_ORIGIN}tag` });
+}
+
+export function removeCardTag(doc: LoroDoc, name: string) {
+  const key = tagKeyOf(name);
+  if (!key) return;
+  doc.getMap(META).ensureMergeableMap(CARD_TAGS).delete(key);
+  doc.commit({ origin: `${META_ORIGIN}tag` });
+}
+
 /** The text an inline node adds to its line; null for block nodes. */
 function inlineText(n: Exclude<Json, string>): string | null {
   const a = (k: string) => String(n.attributes?.[k] ?? "");
@@ -343,6 +379,10 @@ export interface BodyFacts {
 export function bodyFacts(doc: LoroDoc): BodyFacts {
   const facts: BodyFacts = { headings: [], tags: [], words: 0, chars: 0, tasksDone: 0, tasksTotal: 0, links: 0, files: 0 };
   const tags = new Map<string, string>();
+  for (const name of readCardTags(doc)) {
+    const k = name.toLowerCase();
+    if (!tags.has(k)) tags.set(k, name);
+  }
   const links = new Set<string>();
   const textOf = (n: Exclude<Json, string>) => {
     let s = "";
@@ -528,6 +568,15 @@ export function renameTagIn(doc: LoroDoc, from: string, to: string): number {
     }
   };
   visit(bodyTree(doc).roots());
+  const cardTags = doc.getMap(META).get(CARD_TAGS);
+  if (cardTags instanceof LoroMap) {
+    const cur = cardTags.get(key);
+    if (typeof cur === "string" && cleanTag(cur) !== cleanTag(to)) {
+      if (key !== toKey) cardTags.delete(key);
+      cardTags.set(toKey, cleanTag(to));
+      changed++;
+    }
+  }
   return changed;
 }
 
