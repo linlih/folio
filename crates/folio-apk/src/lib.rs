@@ -19,8 +19,35 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {
-                use tauri::Manager;
+                use tauri::{ipc::Channel, Emitter, Manager};
+                #[derive(serde::Serialize)]
+                struct ListenerArgs {
+                    event: &'static str,
+                    handler: Channel,
+                }
                 let handle = _api.register_android_plugin("dev.folio.apk", "ApkPlugin")?;
+                let share_app = _app.clone();
+                let _ = handle.run_mobile_plugin::<()>(
+                    "registerListener",
+                    ListenerArgs {
+                        event: "share",
+                        handler: Channel::new(move |_| {
+                            let _ = share_app.emit("share", ());
+                            Ok(())
+                        }),
+                    },
+                );
+                let link_app = _app.clone();
+                let _ = handle.run_mobile_plugin::<()>(
+                    "registerListener",
+                    ListenerArgs {
+                        event: "deepLink",
+                        handler: Channel::new(move |_| {
+                            let _ = link_app.emit("deep-link", ());
+                            Ok(())
+                        }),
+                    },
+                );
                 _app.manage(Apk(handle));
             }
             Ok(())

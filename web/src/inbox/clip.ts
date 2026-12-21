@@ -2,6 +2,7 @@
 // holds a link (pasted, or shared from another app) to a card with the
 // page's title, site and summary.
 
+import { isTauri } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import i18n from "../i18n";
 import { CARDS_CHANGED, cardsChanged } from "../card/actions";
@@ -105,7 +106,15 @@ function loadPending(): PendingClip[] {
   }
 }
 
-export const usePendingClips = create<{ items: PendingClip[]; justSaved: string | null }>(() => ({ items: loadPending(), justSaved: null }));
+export const usePendingClips = create<{
+  items: PendingClip[];
+  justSaved: string | null;
+  waitingTabRequest: number;
+}>(() => ({ items: loadPending(), justSaved: null, waitingTabRequest: 0 }));
+
+export function requestWaitingTab() {
+  usePendingClips.setState((s) => ({ waitingTabRequest: s.waitingTabRequest + 1 }));
+}
 
 function setPending(change: (items: PendingClip[]) => PendingClip[]) {
   const items = change(usePendingClips.getState().items);
@@ -153,15 +162,36 @@ export async function keepClip(text: string, key = newKey()): Promise<boolean> {
   }
 }
 
+/** Opens the inbox on the waiting tab after startup layout restoration
+ *  finishes, clearing any modal/search/AI overlay so the incoming clip is
+ *  immediately visible. Never throws into the share-saving path. */
+async function openInboxForShare() {
+  try {
+    // At a cold start, after the saved tabs are back (or 3 s at most),
+    // so restored tabs do not immediately cover the newly opened inbox.
+    await Promise.race([layoutRestored(), new Promise((r) => setTimeout(r, 3000))]);
+    requestWaitingTab();
+    const shell = useShell.getState();
+    shell.setDialog(null);
+    shell.setChatOpen(false);
+    shell.setSearchOpen(false);
+    shell.open({ kind: "inbox" });
+  } catch {
+    // Layout restore failure must never prevent saving a share.
+  }
+}
+
 /** Picks up what other apps shared to Folio (the Android or iOS share
- *  sheet): when the app starts and each time it comes back to the front.
- *  iOS may have kept several shares; each is one call. Each shows in the
- *  inbox at once, as being saved. */
-export function receiveShares() {
+ *  sheet): when the app starts, each time it comes back to the front or
+ *  gains focus, and when Android pushes a share event. Saving starts
+ *  immediately without waiting for startup tab restoration. */
+export function receiveShares(): () => void {
   let busy = false;
   let again = false;
-  const take = async (): Promise<void> => {
-    if (document.visibilityState !== "visible") return;
+  let stopped = false;
+  const take = async (force = false): Promise<void> => {
+    if (stopped) return;
+    if (!force && document.visibilityState !== "visible") return;
     // Shared again while the last one is being saved: look once that is done.
     if (busy) {
       again = true;
@@ -170,12 +200,10 @@ export function receiveShares() {
     busy = true;
     again = false;
     try {
-      for (let text = await backend.takeShared(); text; text = await backend.takeShared()) {
+      for (let text = await backend.takeShared(); text && !stopped; text = await backend.takeShared()) {
         const key = newKey();
         showSaving(text, key);
-        // At a cold start, after the saved tabs are back (or 3 s at most).
-        await Promise.race([layoutRestored(), new Promise((r) => setTimeout(r, 3000))]);
-        useShell.getState().open({ kind: "inbox" });
+        void openInboxForShare();
         await keepClip(text, key);
       }
     } catch {
@@ -183,11 +211,34 @@ export function receiveShares() {
     } finally {
       busy = false;
     }
-    if (again) return take();
+    if (again && !stopped) return take(true);
   };
+  const onVisible = () => void take();
+  const onWake = () => void take(true);
+  const onCards = () => void reloadInboxCount();
   void take();
-  document.addEventListener("visibilitychange", () => void take());
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", onWake);
+  window.addEventListener("pageshow", onWake);
   // Cards change here and on other devices (sync).
-  window.addEventListener(CARDS_CHANGED, () => void reloadInboxCount());
+  window.addEventListener(CARDS_CHANGED, onCards);
   void reloadInboxCount();
+  let unlisten: (() => void) | null = null;
+  if (isTauri()) {
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("share", () => void take(true)))
+      .then((fn) => {
+        if (stopped) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+  }
+  return () => {
+    stopped = true;
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("focus", onWake);
+    window.removeEventListener("pageshow", onWake);
+    window.removeEventListener(CARDS_CHANGED, onCards);
+    unlisten?.();
+  };
 }

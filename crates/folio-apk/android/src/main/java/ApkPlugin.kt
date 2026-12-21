@@ -88,8 +88,8 @@ class ApkPlugin(first: Activity) : Plugin(first) {
 
     private fun dir(): File = File(activity.cacheDir, "updates")
 
-    /** Shared text the page has not taken yet. */
-    private var shared: String? = null
+    /** Shared text the page has not taken yet, queued in arrival order. */
+    private val sharedQueue = ArrayDeque<String>()
 
     /** Deep link (`folio://...`) the page has not taken yet. */
     private var deepLink: String? = null
@@ -128,22 +128,36 @@ class ApkPlugin(first: Activity) : Plugin(first) {
                 deepLink = data.toString()
                 intent.action = Intent.ACTION_MAIN
                 intent.data = null
+                trigger("deepLink", JSObject())
             }
             return
         }
-        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+        val isTextShare = intent?.type == null || intent.type?.startsWith("text/") == true || intent.hasExtra(Intent.EXTRA_TEXT)
+        if (intent?.action != Intent.ACTION_SEND || !isTextShare) return
+        var text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if (text.isEmpty() && intent.clipData != null && intent.clipData!!.itemCount > 0) {
+            text = intent.clipData!!.getItemAt(0).coerceToText(activity)?.toString()?.trim().orEmpty()
+        }
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim().orEmpty()
         val both = if (subject.isNotEmpty() && !text.contains(subject)) "$subject\n$text" else text
-        if (both.isNotBlank()) shared = both
+        if (both.isNotBlank()) {
+            synchronized(sharedQueue) {
+                sharedQueue.addLast(both)
+            }
+            trigger("share", JSObject())
+        }
         intent.action = Intent.ACTION_MAIN
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        intent.removeExtra(Intent.EXTRA_SUBJECT)
     }
 
     @Command
     fun takeShared(invoke: Invoke) {
+        val next = synchronized(sharedQueue) {
+            if (sharedQueue.isEmpty()) null else sharedQueue.removeFirst()
+        }
         val ret = JSObject()
-        ret.put("text", shared)
-        shared = null
+        ret.put("text", next)
         invoke.resolve(ret)
     }
 

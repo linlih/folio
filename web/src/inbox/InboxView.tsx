@@ -44,6 +44,11 @@ export function InboxView({ active = true }: { active?: boolean }) {
   const finding = find.trim() !== "";
   const pending = usePendingClips((s) => s.items);
   const justSaved = usePendingClips((s) => s.justSaved);
+  const waitingTabRequest = usePendingClips((s) => s.waitingTabRequest);
+
+  useEffect(() => {
+    if (waitingTabRequest > 0) setTab("waiting");
+  }, [waitingTabRequest]);
 
   const reload = useCallback(() => {
     const failed = (e: unknown) => setNotice(t("error.generic", { message: String(e) }));
