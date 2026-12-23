@@ -53,14 +53,14 @@
 .nav-item:disabled, .nav-search:disabled { opacity: 0.6; }
 .nav-scroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: 6px; }
 /* Section headings are collapsible labels with a subtle chevron and count when folded. */
-.nav-section h2 { display: flex; align-items: center; margin: 14px 4px 2px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--secondary); }
+.nav-section h2 { position: relative; display: flex; align-items: center; margin: 14px 0 2px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--secondary); }
 .nav-section-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 4px;
+  gap: 6px;
+  padding: 3px 8px;
   border-radius: var(--radius);
   color: inherit;
   font: inherit;
@@ -266,8 +266,9 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; -webkit-us
 .empty-state-hint { margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .empty-state kbd { margin-left: 6px; font: 11px var(--font-ui); opacity: 0.75; }
 
-/* The sidebar's topics heading has a + to make one (§4.7). */
-.nav-section-head { display: flex; align-items: center; gap: 2px; }
-.nav-section-head .icon-button { flex: none; width: 20px; height: 20px; opacity: 0; }
+/* The sidebar's topics heading has a + to make one (§4.7), overlaid at the
+   right edge so the folded count stays aligned with other sections when idle. */
+.nav-section-head .icon-button { position: absolute; top: 50%; right: 4px; width: 20px; height: 20px; transform: translateY(-50%); opacity: 0; }
 .nav-section:hover .nav-section-head .icon-button, .nav-section-head .icon-button:focus-visible { opacity: 1; }
+.nav-section:hover .nav-section-head .nav-section-count, .nav-section-head:has(.icon-button:focus-visible) .nav-section-count { opacity: 0; }
 .nav-new-topic { width: 100%; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--paper); color: var(--text); font: 13px var(--font-ui); outline: none; }
