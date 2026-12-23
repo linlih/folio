@@ -52,10 +52,28 @@
 .nav-item[aria-current="page"] { background: var(--selected); color: var(--text); }
 .nav-item:disabled, .nav-search:disabled { opacity: 0.6; }
 .nav-scroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: 6px; }
-/* Section headings are labels: semibold, darker than what they label.
-   Empty hints are content: lighter, and indented to where item names
-   start (past the 15 px icon and its 8 px gap). */
-.nav-section h2 { margin: 16px 8px 4px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--secondary); }
+/* Section headings are collapsible labels with a subtle chevron and count when folded. */
+.nav-section h2 { display: flex; align-items: center; margin: 14px 4px 2px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--secondary); }
+.nav-section-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 4px;
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-section-toggle:hover { background: var(--hover); color: var(--text); }
+.nav-section-chevron { flex: none; color: var(--muted); opacity: 0.55; transition: transform 0.12s, opacity 0.12s; }
+.nav-section-toggle[aria-expanded="true"] .nav-section-chevron { transform: rotate(90deg); }
+.nav-section-toggle:hover .nav-section-chevron,
+.nav-section-toggle[aria-expanded="false"] .nav-section-chevron { opacity: 0.95; }
+.nav-section-count { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .nav-row { position: relative; }
 .nav-row > .nav-item { padding-right: 28px; }
 .nav-row-menu { position: absolute; top: 50%; right: 3px; width: 24px; height: 24px; transform: translateY(-50%); opacity: 0; }
@@ -249,7 +267,7 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; -webkit-us
 .empty-state kbd { margin-left: 6px; font: 11px var(--font-ui); opacity: 0.75; }
 
 /* The sidebar's topics heading has a + to make one (§4.7). */
-.nav-section-head { display: flex; align-items: center; justify-content: space-between; }
-.nav-section-head .icon-button { width: 20px; height: 20px; opacity: 0; }
+.nav-section-head { display: flex; align-items: center; gap: 2px; }
+.nav-section-head .icon-button { flex: none; width: 20px; height: 20px; opacity: 0; }
 .nav-section:hover .nav-section-head .icon-button, .nav-section-head .icon-button:focus-visible { opacity: 1; }
 .nav-new-topic { width: 100%; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--paper); color: var(--text); font: 13px var(--font-ui); outline: none; }

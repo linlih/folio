@@ -23,7 +23,9 @@
     "pinOverdue": "Some are overdue",
     "topics": "Topics",
     "inbox": "Inbox",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "foldSection": "Collapse {{name}}",
+    "unfoldSection": "Expand {{name}}"
   },
   "library": {
     "title": "Card library",

@@ -1,7 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { CalendarDays, ChevronRight, FileText, Filter, Layers, LayoutDashboard, Plus, Hash, LibraryBig, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, SquarePen, SquareCheck, Trash2, Inbox } from "lucide-react";
 import { useInboxCount } from "../inbox/clip";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { create } from "zustand";
 import type { TagInfo } from "../bindings/commands";
 import { CARDS_CHANGED, moveToTrash } from "../card/actions";
 import { isPinned, movePin, setPin, usePins, usePinsLoader, type PinQuery } from "../card/pins";
@@ -14,14 +15,95 @@ import { SettingsButton } from "./SettingsButton";
 import { keyLabel, newCard, SIDEBAR_COMBO, toggleSidebar } from "./shortcuts";
 import { focusedPane, tabKey, toSide, useShell, type TabTarget } from "./tabs";
 
-/** A sidebar section; one with nothing in it is not shown (Claude's sidebar
- *  shows only what has content). */
-function Section({ title, children }: { title: string; children: ReactNode[] }) {
-  if (children.length === 0) return null;
+export type SidebarSectionKey = "pinned" | "topics" | "boards" | "tags" | "recent";
+
+const FOLDED_SECTIONS_SETTING = "sidebar.foldedSections";
+const DEFAULT_FOLDED: Record<SidebarSectionKey, boolean> = {
+  pinned: false,
+  topics: false,
+  boards: false,
+  tags: false,
+  recent: false,
+};
+
+export const useSidebarFold = create<{ folded: Record<SidebarSectionKey, boolean> }>(() => ({
+  folded: { ...DEFAULT_FOLDED },
+}));
+
+function persistFolded(folded: Record<SidebarSectionKey, boolean>) {
+  const saved = (Object.keys(DEFAULT_FOLDED) as SidebarSectionKey[]).filter((k) => folded[k]);
+  void backend.setLocalSetting(FOLDED_SECTIONS_SETTING, saved).catch(() => {});
+}
+
+export function toggleSectionFold(section: SidebarSectionKey) {
+  useSidebarFold.setState((s) => {
+    const folded = { ...s.folded, [section]: !s.folded[section] };
+    persistFolded(folded);
+    return { folded };
+  });
+}
+
+export function setSectionFolded(section: SidebarSectionKey, isFolded: boolean) {
+  useSidebarFold.setState((s) => {
+    if (s.folded[section] === isFolded) return s;
+    const folded = { ...s.folded, [section]: isFolded };
+    persistFolded(folded);
+    return { folded };
+  });
+}
+
+async function loadFoldedSections() {
+  try {
+    const saved = await backend.getLocalSetting<SidebarSectionKey[]>(FOLDED_SECTIONS_SETTING);
+    if (!Array.isArray(saved)) return;
+    const folded = { ...DEFAULT_FOLDED };
+    for (const k of saved) if (k in folded) folded[k] = true;
+    useSidebarFold.setState({ folded });
+  } catch {
+    // Keep default expanded state if local_settings cannot be read yet.
+  }
+}
+
+/** A collapsible sidebar section with a quiet chevron and folded count. */
+function Section({
+  section,
+  title,
+  count,
+  action,
+  className,
+  sectionRef,
+  children,
+}: {
+  section: SidebarSectionKey;
+  title: string;
+  count: number;
+  action?: ReactNode;
+  className?: string;
+  sectionRef?: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const folded = useSidebarFold((s) => s.folded[section]);
+  const open = !folded;
+  const label = t(open ? "nav.foldSection" : "nav.unfoldSection", { name: title });
   return (
-    <section className="nav-section">
-      <h2>{title}</h2>
-      {children}
+    <section className={`nav-section${className ? ` ${className}` : ""}`} ref={sectionRef}>
+      <h2 className={action ? "nav-section-head" : undefined}>
+        <button
+          type="button"
+          className="nav-section-toggle"
+          aria-expanded={open}
+          aria-label={label}
+          title={label}
+          onClick={() => toggleSectionFold(section)}
+        >
+          <ChevronRight size={13} strokeWidth={2} className="nav-section-chevron" />
+          <span>{title}</span>
+          {folded && count > 0 && <span className="nav-section-count">{count}</span>}
+        </button>
+        {action}
+      </h2>
+      {open && children}
     </section>
   );
 }
@@ -103,6 +185,10 @@ export function PinnedSection({ active, className }: { active: string | null; cl
     window.addEventListener("pointercancel", cancel, true);
   };
 
+  useEffect(() => {
+    void loadFoldedSections();
+  }, []);
+
   if (pins.length === 0) return null;
   // Where it would land; nothing shown where it already is.
   const order = pins.map((c) => c.id);
@@ -110,8 +196,7 @@ export function PinnedSection({ active, className }: { active: string | null; cl
   const landing = drag && (drag.before === null ? order.length : order.indexOf(drag.before));
   const shows = drag !== null && landing !== from && landing !== from + 1;
   return (
-    <section className={`nav-section${className ? ` ${className}` : ""}`} ref={box}>
-      <h2>{t("nav.pinned")}</h2>
+    <Section section="pinned" title={t("nav.pinned")} count={pins.length} className={className} sectionRef={box}>
       {pins.map((c) => (
         <div key={c.id}>
           {shows && drag.before === c.id && <div className="pin-drop" />}
@@ -129,7 +214,7 @@ export function PinnedSection({ active, className }: { active: string | null; cl
         </div>
       ))}
       {shows && drag.before === null && <div className="pin-drop" />}
-    </section>
+    </Section>
   );
 }
 
@@ -232,6 +317,11 @@ export function Sidebar() {
   const sidebarOpen = useShell((s) => s.sidebarOpen);
   const active = useShell((s) => focusedPane(s).active);
   const inboxCount = useInboxCount((s) => s.count);
+  useEffect(() => {
+    void loadFoldedSections();
+  }, []);
+  const topTopics = topics.filter((topic) => !topic.parent);
+  const recentCards = recent.filter((r) => !isPinned(pins, r.cardId));
 
   const navItem = (target: TabTarget, icon: ReactNode, label: string) => (
     <button className="nav-item" aria-current={active === tabKey(target) ? "page" : undefined} onClick={(e) => open(target, null, toSide(e))}>
@@ -298,17 +388,26 @@ export function Sidebar() {
         {/* Like pinned and tags: shown once there is a topic (they are made
             in the card library). */}
         {(topics.length > 0 || naming) && (
-          <section className="nav-section">
-            <h2 className="nav-section-head">
-              {t("nav.topics")}
-              <button className="icon-button" title={t("topics.new")} aria-label={t("topics.new")} onClick={() => setNaming(true)}>
+          <Section
+            section="topics"
+            title={t("nav.topics")}
+            count={topTopics.length}
+            action={
+              <button
+                className="icon-button"
+                title={t("topics.new")}
+                aria-label={t("topics.new")}
+                onClick={() => {
+                  setSectionFolded("topics", false);
+                  setNaming(true);
+                }}
+              >
                 <Plus size={13} />
               </button>
-            </h2>
+            }
+          >
             {/* Two levels: a topic with sub-topics folds them away. */}
-            {topics
-              .filter((topic) => !topic.parent)
-              .map((topic) => {
+            {topTopics.map((topic) => {
                 const subs = topics.filter((x) => x.parent === topic.id);
                 const item = (x: typeof topic, sub: boolean) => (
                   <button
@@ -365,29 +464,35 @@ export function Sidebar() {
                 }}
               />
             )}
-          </section>
+          </Section>
         )}
-        <Section title={t("nav.boards")}>
-          {boards.map((b) => (
-            <button
-              key={b.id}
-              className="nav-item"
-              aria-current={active === `board:${b.id}` ? "page" : undefined}
-              onClick={(e) => open({ kind: "board", boardId: b.id }, null, toSide(e))}
-            >
-              <LayoutDashboard size={15} strokeWidth={1.75} />
-              <span>{b.name || t("board.untitled")}</span>
-            </button>
-          ))}
-        </Section>
-        <Section title={t("nav.tags")}>{tags.map((tag) => tagItem(tag, tag.blocks))}</Section>
-        <Section title={t("nav.recent")}>
-          {recent
-            .filter((r) => !isPinned(pins, r.cardId))
-            .map((r) => (
+        {boards.length > 0 && (
+          <Section section="boards" title={t("nav.boards")} count={boards.length}>
+            {boards.map((b) => (
+              <button
+                key={b.id}
+                className="nav-item"
+                aria-current={active === `board:${b.id}` ? "page" : undefined}
+                onClick={(e) => open({ kind: "board", boardId: b.id }, null, toSide(e))}
+              >
+                <LayoutDashboard size={15} strokeWidth={1.75} />
+                <span>{b.name || t("board.untitled")}</span>
+              </button>
+            ))}
+          </Section>
+        )}
+        {tags.length > 0 && (
+          <Section section="tags" title={t("nav.tags")} count={tags.length}>
+            {tags.map((tag) => tagItem(tag, tag.blocks))}
+          </Section>
+        )}
+        {recentCards.length > 0 && (
+          <Section section="recent" title={t("nav.recent")} count={recentCards.length}>
+            {recentCards.map((r) => (
               <CardItem key={r.cardId} cardId={r.cardId} title={r.title} active={active === `card:${r.cardId}`} />
             ))}
-        </Section>
+          </Section>
+        )}
       </div>
 
       <div className="nav-footer">

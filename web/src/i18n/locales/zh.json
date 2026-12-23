@@ -23,7 +23,9 @@
     "pinOverdue": "有过期的任务",
     "topics": "主题",
     "inbox": "收集箱",
-    "tasks": "任务"
+    "tasks": "任务",
+    "foldSection": "折叠「{{name}}」",
+    "unfoldSection": "展开「{{name}}」"
   },
   "library": {
     "title": "卡片库",
