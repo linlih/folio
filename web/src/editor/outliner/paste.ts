@@ -169,7 +169,7 @@ function markPlainPaste() {
   plainTimer = setTimeout(() => (plainOnce = false), 1000);
 }
 
-/** Returns whether Mod+Shift+V plain paste is armed for the next paste. */
+export const PLAIN_PASTE_META = "folioPlainPaste";
 export const isPlainPaste = (): boolean => plainOnce;
 
 /** Consumes the pending Mod+Shift+V plain-paste flag, if active. */
@@ -227,7 +227,7 @@ export const OutlinePaste = Extension.create({
                 if (i > 0) nodes.push(state.schema.nodes.hardBreak.create());
                 if (p) nodes.push(state.schema.text(p));
               });
-              view.dispatch(state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).setStoredMarks([]).scrollIntoView());
+              view.dispatch(state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).setMeta(PLAIN_PASTE_META, true).setStoredMarks([]).scrollIntoView());
               return true;
             }
             // A copied block reference becomes a reference again.

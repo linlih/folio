@@ -104,10 +104,11 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
     InputFeel.configure({ placeholder, outline: mode === "outline" }),
     KeepFocusKeys,
     Autopair,
-    // Before the outline's paste: files on the clipboard are files.
+    // Before the outline's paste: files on the clipboard are files, and bare
+    // URLs upgrade to titled links even when wrapped in HTML by mobile browsers.
     FileInput,
+    LinkTitlePaste.configure({ isRemote }),
     OutlinePaste,
-    LinkTitlePaste,
     Suggestions,
     DragHandle,
     CardLink,

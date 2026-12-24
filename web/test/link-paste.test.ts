@@ -169,4 +169,107 @@ describe("link title paste", () => {
     expect(dispatchPaste(editor.view, "https://example.com/code")).toBe(false);
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it("upgrades URLs pasted with multi-block HTML wrappers in outlines, text/uri-list, or trailing slash anchors", async () => {
+    vi.spyOn(backend, "clipPreview").mockResolvedValue({
+      url: "https://example.com/wrapped",
+      title: "Wrapped Title",
+      site: "Example",
+      excerpt: "",
+      author: "",
+      fetched: true,
+    });
+    const doc = device(4n);
+    initCard(doc, "note", "Card", 1);
+    const { editor } = await bind(doc);
+    editor.commands.setContent("<ul><li><p></p></li></ul>");
+    await settle();
+    editor.commands.setTextSelection(3);
+
+    // Multi-block slice (as mobile browsers copy) + bare URL anchor with trailing slash.
+    const { Slice, Fragment } = await import("@tiptap/pm/model");
+    const p1 = editor.state.schema.nodes.paragraph.create(null, editor.state.schema.text("https://example.com/wrapped"));
+    const p2 = editor.state.schema.nodes.paragraph.create();
+    const multiBlockSlice = new Slice(Fragment.from([p1, p2]), 0, 0);
+    const ev = pasteEvent(
+      "https://example.com/wrapped",
+      '<p><a href="https://example.com/wrapped/">https://example.com/wrapped/</a></p><p></p>',
+    );
+    let handled = false;
+    editor.view.someProp("handlePaste", (fn) => {
+      handled = Boolean(fn(editor.view, ev, multiBlockSlice));
+      return handled;
+    });
+    expect(handled).toBe(true);
+    await settle();
+    expect(collectLinks(editor.state.doc)).toEqual([{ text: "Wrapped Title", href: "https://example.com/wrapped" }]);
+
+    // text/uri-list fallback when text/plain is empty.
+    clearLinkTitleCache();
+    editor.commands.setContent("<ul><li><p></p></li></ul>");
+    editor.commands.setTextSelection(3);
+    const uriEv = {
+      clipboardData: {
+        getData: (type: string) => (type === "text/uri-list" ? "# comment\nhttps://example.com/wrapped" : ""),
+        files: [],
+      },
+      preventDefault() {},
+    } as unknown as ClipboardEvent;
+    let uriHandled = false;
+    editor.view.someProp("handlePaste", (fn) => {
+      uriHandled = Boolean(fn(editor.view, uriEv, editor.state.doc.slice(0, 0)));
+      return uriHandled;
+    });
+    expect(uriHandled).toBe(true);
+    await settle();
+    expect(collectLinks(editor.state.doc)).toEqual([{ text: "Wrapped Title", href: "https://example.com/wrapped" }]);
+  });
+
+  it("upgrades URLs inserted on mobile via beforeinput insertFromPaste or keyboard clipboard commit", async () => {
+    vi.spyOn(backend, "clipPreview").mockResolvedValue({
+      url: "https://example.com/mobile",
+      title: "Mobile Article",
+      site: "Example",
+      excerpt: "",
+      author: "",
+      fetched: true,
+    });
+    const doc = device(5n);
+    initCard(doc, "note", "Card", 1);
+    const { editor } = await bind(doc);
+
+    // 1. Mobile WebView beforeinput insertFromPaste with InputEvent.data (no paste event).
+    editor.commands.setContent("<ul><li><p></p></li></ul>");
+    editor.commands.setTextSelection(3);
+    const beforeInput = new Event("beforeinput", { bubbles: true, cancelable: true }) as InputEvent;
+    Object.defineProperty(beforeInput, "inputType", { value: "insertFromPaste" });
+    Object.defineProperty(beforeInput, "data", { value: "https://example.com/mobile" });
+    editor.view.dom.dispatchEvent(beforeInput);
+    expect(beforeInput.defaultPrevented).toBe(true);
+    await settle();
+    expect(collectLinks(editor.state.doc)).toEqual([{ text: "Mobile Article", href: "https://example.com/mobile" }]);
+
+    // 2. Android keyboard clipboard pill / IME commit inserting a whole URL directly in a local transaction.
+    clearLinkTitleCache();
+    editor.commands.setContent("<ul><li><p>看这个</p></li></ul>");
+    await settle();
+    editor.commands.setTextSelection(6);
+    editor.view.dispatch(editor.state.tr.insertText(" https://example.com/mobile"));
+    await settle();
+    expect(collectLinks(editor.state.doc)).toEqual([{ text: "Mobile Article", href: "https://example.com/mobile" }]);
+    expect(editor.state.doc.textContent).toBe("看这个 Mobile Article");
+
+    // 3. Remote CRDT sync inserting a bare URL must NOT auto-fetch or rewrite on receiving device.
+    const spy = vi.spyOn(backend, "clipPreview");
+    spy.mockClear();
+    clearLinkTitleCache();
+    const remote = device(9n);
+    initCard(remote, "note", "Card", 1);
+    remote.import(doc.export({ mode: "snapshot" }));
+    const { appendBlocks } = await import("../src/docs/card");
+    appendBlocks(remote, ["https://example.com/remote"], false, null);
+    doc.import(remote.export({ mode: "update" }));
+    await settle();
+    expect(spy).not.toHaveBeenCalled();
+  });
 });

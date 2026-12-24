@@ -4,14 +4,17 @@
 
 import { Extension } from "@tiptap/core";
 import type { MarkType, Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { ReplaceStep } from "@tiptap/pm/transform";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import i18n from "../i18n";
 import { backend } from "../platform";
-import { isPlainPaste } from "./outliner/paste";
+import { isBindTx } from "./binding";
+import type { RemoteTxPredicate } from "./blockId";
+import { isPlainPaste, PLAIN_PASTE_META } from "./outliner/paste";
 
 export const PASTE_LINK_TITLE_SETTING = "editor.pasteLinkTitle";
-const FETCH_TIMEOUT_MS = 5000;
+const FETCH_TIMEOUT_MS = 12_000;
 const CACHE_LIMIT = 200;
 
 let linkPasteEnabled = true;
@@ -52,15 +55,33 @@ export function parsePastedUrl(text: string): string | null {
   }
 }
 
+function firstUriFromList(uriList: string): string {
+  for (const raw of uriList.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line && !line.startsWith("#")) return line;
+  }
+  return "";
+}
+
+function clipboardText(data: DataTransfer | null | undefined, fallback = ""): string {
+  if (!data) return fallback;
+  const plain = data.getData("text/plain");
+  if (plain) return plain;
+  const uriList = firstUriFromList(data.getData("text/uri-list") ?? "");
+  if (uriList) return uriList;
+  return data.getData("URL") || fallback;
+}
+
 /** True when clipboard HTML already holds a titled anchor for `url`
  *  (e.g. "Copy link" from a webpage, where we should keep that label). */
 export function hasTitledHtmlLink(html: string, url: string): boolean {
   if (!html || typeof DOMParser === "undefined") return false;
   const doc = new DOMParser().parseFromString(html, "text/html");
+  const normUrl = url.trim().replace(/\/+$/, "");
   for (const a of doc.querySelectorAll("a[href]")) {
     const label = a.textContent?.trim() ?? "";
     if (!label) continue;
-    if (label !== url && label !== url.replace(/\/+$/, "")) return true;
+    if (label.replace(/\/+$/, "") !== normUrl) return true;
   }
   return false;
 }
@@ -127,20 +148,112 @@ function hasLinkHref(doc: PMNode, from: number, to: number, linkType: MarkType, 
   return matched;
 }
 
-function canUpgradeLink(state: EditorState): boolean {
-  if (!linkPasteEnabled || !state.selection.empty) return false;
+function canUpgradeAt(state: EditorState, pos: number): boolean {
+  if (!linkPasteEnabled) return false;
   const linkType = state.schema.marks.link;
   if (!linkType) return false;
-  const { $from } = state.selection;
-  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
-  if ($from.parent.type.name === "mathInline" || $from.parent.type.name === "blockMath") return false;
-  if ($from.marks().some((m) => m.type === linkType)) return false;
+  const $pos = state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock || $pos.parent.type.spec.code) return false;
+  if ($pos.parent.type.name === "mathInline" || $pos.parent.type.name === "blockMath") return false;
+  if ($pos.marks().some((m) => m.type === linkType)) return false;
   return true;
 }
 
-export const LinkTitlePaste = Extension.create({
+function canUpgradeLink(state: EditorState): boolean {
+  if (!state.selection.empty) return false;
+  return canUpgradeAt(state, state.selection.from);
+}
+
+function scheduleTitleFetch(view: EditorView, id: string, url: string) {
+  void fetchPageTitle(url).then((title) => {
+    if (view.isDestroyed) return;
+    const items = LINK_PASTE_KEY.getState(view.state) ?? [];
+    const item = items.find((p) => p.id === id);
+    if (!item) return;
+    const clearTr = view.state.tr.setMeta(LINK_PASTE_KEY, { done: id } satisfies LinkPasteMeta);
+    const linkType = view.state.schema.marks.link;
+    if (title && linkType && view.state.doc.textBetween(item.from, item.to) === item.url && hasLinkHref(view.state.doc, item.from, item.to, linkType, item.url)) {
+      const mark = linkType.create({ href: item.url });
+      clearTr.replaceWith(item.from, item.to, view.state.schema.text(title, [mark]));
+      if (view.state.selection.empty && view.state.selection.from === item.to) {
+        clearTr.setStoredMarks([]);
+      }
+    }
+    view.dispatch(clearTr);
+  });
+}
+
+function insertUpgradedLink(view: EditorView, url: string): boolean {
+  const { state } = view;
+  const linkMark = state.schema.marks.link.create({ href: url });
+  const cached = titleCache.get(url);
+  const shown = cached ?? url;
+  const from = state.selection.from;
+  const tr = state.tr.replaceSelectionWith(state.schema.text(shown, [linkMark]), false);
+  const insertEnd = tr.mapping.map(from, 1);
+  const insertFrom = insertEnd - shown.length;
+  tr.setSelection(TextSelection.create(tr.doc, insertEnd)).setStoredMarks([]).scrollIntoView();
+
+  if (!cached) {
+    const id = `lp-${++pendingSeq}`;
+    tr.setMeta(LINK_PASTE_KEY, { add: { id, url, from: insertFrom, to: insertEnd } } satisfies LinkPasteMeta);
+    view.dispatch(tr);
+    return true;
+  }
+
+  view.dispatch(tr);
+  return true;
+}
+
+/** Finds a single-step local bulk insertion of a bare URL (such as mobile
+ *  keyboard clipboard chips or Android InputConnection commits that bypass paste). */
+function detectBulkUrlInsertion(
+  trs: readonly Transaction[],
+  newState: EditorState,
+  isRemote: RemoteTxPredicate,
+): { url: string; from: number; to: number } | null {
+  if (!linkPasteEnabled || isPlainPaste() || trs.length !== 1) return null;
+  const tr = trs[0];
+  if (!tr.docChanged || isRemote(tr) || isBindTx(tr)) return null;
+  if (tr.getMeta(LINK_PASTE_KEY) || tr.getMeta(PLAIN_PASTE_META) || tr.getMeta("history$") || tr.getMeta("pasteIds")) return null;
+  if (tr.steps.length !== 1) return null;
+  const step = tr.steps[0];
+  if (!(step instanceof ReplaceStep) || step.from !== step.to || step.slice.size === 0) return null;
+  const inserted = step.slice.content.textBetween(0, step.slice.content.size, "\n", "\n");
+  if (inserted.includes("\n")) return null;
+  const url = parsePastedUrl(inserted);
+  if (!url) return null;
+  const lead = inserted.length - inserted.trimStart().length;
+  const from = step.from + lead;
+  const to = from + url.length;
+  if (to > newState.doc.content.size || newState.doc.textBetween(from, to) !== url) return null;
+  const $from = newState.doc.resolve(from);
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
+  if ($from.parent.type.name === "mathInline" || $from.parent.type.name === "blockMath") return null;
+  // Do not alter `[label](url)` Markdown links while being typed or edited.
+  if ($from.parent.textBetween(Math.max(0, $from.parentOffset - 2), $from.parentOffset) === "](") return null;
+  const linkType = newState.schema.marks.link;
+  if (!linkType) return null;
+  let alreadyTitled = false;
+  newState.doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return;
+    for (const m of node.marks) {
+      if (m.type === linkType && m.attrs.href !== url) alreadyTitled = true;
+    }
+  });
+  if (alreadyTitled) return null;
+  return { url, from, to };
+}
+
+export const LinkTitlePaste = Extension.create<{ isRemote: RemoteTxPredicate }>({
   name: "linkTitlePaste",
+  priority: 150,
+  addOptions() {
+    return { isRemote: () => false };
+  },
   addProseMirrorPlugins() {
+    const startedFetches = new Set<string>();
+    const { isRemote } = this.options;
     return [
       new Plugin<PendingLink[]>({
         key: LINK_PASTE_KEY,
@@ -162,6 +275,43 @@ export const LinkTitlePaste = Extension.create({
             return next;
           },
         },
+        appendTransaction(trs, _oldState, newState) {
+          const hit = detectBulkUrlInsertion(trs, newState, isRemote);
+          if (!hit) return null;
+          const linkMark = newState.schema.marks.link.create({ href: hit.url });
+          const cached = titleCache.get(hit.url);
+          const tr = newState.tr;
+          if (cached) {
+            tr.replaceWith(hit.from, hit.to, newState.schema.text(cached, [linkMark]));
+            const end = hit.from + cached.length;
+            if (newState.selection.empty && newState.selection.from === hit.to) {
+              tr.setSelection(TextSelection.create(tr.doc, end)).setStoredMarks([]);
+            }
+            tr.setMeta(LINK_PASTE_KEY, { done: "" } satisfies LinkPasteMeta);
+            return tr;
+          }
+          const id = `lp-${++pendingSeq}`;
+          tr.addMark(hit.from, hit.to, linkMark);
+          if (newState.selection.empty && newState.selection.from === hit.to) {
+            tr.setStoredMarks([]);
+          }
+          tr.setMeta(LINK_PASTE_KEY, { add: { id, url: hit.url, from: hit.from, to: hit.to } } satisfies LinkPasteMeta);
+          return tr;
+        },
+        view(editorView) {
+          const triggerNew = (state: EditorState) => {
+            for (const item of LINK_PASTE_KEY.getState(state) ?? []) {
+              if (startedFetches.has(item.id)) continue;
+              startedFetches.add(item.id);
+              scheduleTitleFetch(editorView, item.id, item.url);
+            }
+          };
+          return {
+            update(view) {
+              triggerNew(view.state);
+            },
+          };
+        },
         props: {
           decorations(state) {
             const items = LINK_PASTE_KEY.getState(state) ?? [];
@@ -172,49 +322,36 @@ export const LinkTitlePaste = Extension.create({
               items.map((p) => Decoration.inline(p.from, p.to, { class: "link-fetching", title: hint })),
             );
           },
+          handleDOMEvents: {
+            beforeinput(view, event) {
+              const e = event as InputEvent;
+              if (e.inputType !== "insertFromPaste" && e.inputType !== "insertReplacementText") return false;
+              if (isPlainPaste()) return false;
+              const text = clipboardText(e.dataTransfer, e.data ?? "");
+              const html = e.dataTransfer?.getData("text/html") ?? "";
+              const url = parsePastedUrl(text);
+              if (!url || !canUpgradeLink(view.state) || hasTitledHtmlLink(html, url)) return false;
+              e.preventDefault();
+              return insertUpgradedLink(view, url);
+            },
+          },
+          handleTextInput(view, from, to, text) {
+            if (from !== to || isPlainPaste()) return false;
+            const url = parsePastedUrl(text);
+            if (!url || !canUpgradeLink(view.state)) return false;
+            const $from = view.state.selection.$from;
+            if ($from.parent.textBetween(Math.max(0, $from.parentOffset - 2), $from.parentOffset) === "](") return false;
+            return insertUpgradedLink(view, url);
+          },
           handlePaste(view, event) {
-            const text = event.clipboardData?.getData("text/plain") ?? "";
+            if (event.clipboardData?.files?.length) return false;
+            const text = clipboardText(event.clipboardData);
             const html = event.clipboardData?.getData("text/html") ?? "";
             const url = parsePastedUrl(text);
             if (!url) return false;
             if (isPlainPaste()) return false;
             if (!canUpgradeLink(view.state) || hasTitledHtmlLink(html, url)) return false;
-
-            const { state } = view;
-            const linkMark = state.schema.marks.link.create({ href: url });
-            const cached = titleCache.get(url);
-            const shown = cached ?? url;
-            const from = state.selection.from;
-            const tr = state.tr.replaceSelectionWith(state.schema.text(shown, [linkMark]), false);
-            const insertEnd = tr.mapping.map(from, 1);
-            const insertFrom = insertEnd - shown.length;
-            tr.setSelection(TextSelection.create(tr.doc, insertEnd)).setStoredMarks([]).scrollIntoView();
-
-            if (!cached) {
-              const id = `lp-${++pendingSeq}`;
-              tr.setMeta(LINK_PASTE_KEY, { add: { id, url, from: insertFrom, to: insertEnd } } satisfies LinkPasteMeta);
-              view.dispatch(tr);
-              void fetchPageTitle(url).then((title) => {
-                if (view.isDestroyed) return;
-                const items = LINK_PASTE_KEY.getState(view.state) ?? [];
-                const item = items.find((p) => p.id === id);
-                if (!item) return;
-                const clearTr = view.state.tr.setMeta(LINK_PASTE_KEY, { done: id } satisfies LinkPasteMeta);
-                const linkType = view.state.schema.marks.link;
-                if (title && linkType && view.state.doc.textBetween(item.from, item.to) === item.url && hasLinkHref(view.state.doc, item.from, item.to, linkType, item.url)) {
-                  const mark = linkType.create({ href: item.url });
-                  clearTr.replaceWith(item.from, item.to, view.state.schema.text(title, [mark]));
-                  if (view.state.selection.empty && view.state.selection.from === item.to) {
-                    clearTr.setStoredMarks([]);
-                  }
-                }
-                view.dispatch(clearTr);
-              });
-              return true;
-            }
-
-            view.dispatch(tr);
-            return true;
+            return insertUpgradedLink(view, url);
           },
         },
       }),
