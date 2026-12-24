@@ -292,9 +292,13 @@ jobs:
 
   # Installing on an iPhone needs an Apple developer account and signing
   # (design/ARCHITECTURE.md §7.2); until then this checks that the app
-  # builds for iOS and the simulator.
+  # builds for iOS and the simulator on manual workflow_dispatch runs, after
+  # the desktop build finishes so tag releases never fail or contend for a
+  # second scarce macos-latest runner.
   ios:
     name: iOS (compile check)
+    needs: desktop
+    if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
