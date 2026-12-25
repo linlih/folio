@@ -1,0 +1,43 @@
+# Automatically retries failed "Build apps" runs when a job failed before
+# starting any step (e.g. GitHub hosted runner capacity timeout), without
+# retrying real compilation or packaging failures.
+name: Retry release on runner shortage
+
+on:
+  workflow_run:
+    workflows: ["Build apps"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun failed jobs if blocked before runner acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          REPO: ${{ github.repository }}
+        run: |
+          jobs_json=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")
+          echo "$jobs_json" | jq -r '.jobs[] | "\(.name): conclusion=\(.conclusion) steps=\(.steps | length)"'
+
+          has_code_failure=$(echo "$jobs_json" | jq '[.jobs[] | select(.steps | any(.conclusion == "failure"))] | length')
+          has_no_runner=$(echo "$jobs_json" | jq '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and (.steps | length == 0))] | length')
+
+          if [ "$has_code_failure" -gt 0 ]; then
+            echo "Skipping auto-retry: a build step failed."
+            exit 0
+          fi
+
+          if [ "$has_no_runner" -eq 0 ]; then
+            echo "Skipping auto-retry: no runner-acquisition failure found."
+            exit 0
+          fi
+
+          echo "Attempt $ATTEMPT failed to acquire a runner ($has_no_runner job(s) had 0 steps). Rerunning failed jobs..."
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed
