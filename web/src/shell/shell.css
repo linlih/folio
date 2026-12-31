@@ -266,9 +266,8 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; -webkit-us
 .empty-state-hint { margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .empty-state kbd { margin-left: 6px; font: 11px var(--font-ui); opacity: 0.75; }
 
-/* The sidebar's topics heading has a + to make one (§4.7), overlaid at the
-   right edge so the folded count stays aligned with other sections when idle. */
+/* The sidebar's topics heading has a + to make one (§4.7), shown only when expanded
+   so collapsed sections all keep their counts cleanly on hover. */
 .nav-section-head .icon-button { position: absolute; top: 50%; right: 4px; width: 20px; height: 20px; transform: translateY(-50%); opacity: 0; }
 .nav-section:hover .nav-section-head .icon-button, .nav-section-head .icon-button:focus-visible { opacity: 1; }
-.nav-section:hover .nav-section-head .nav-section-count, .nav-section-head:has(.icon-button:focus-visible) .nav-section-count { opacity: 0; }
 .nav-new-topic { width: 100%; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--paper); color: var(--text); font: 13px var(--font-ui); outline: none; }

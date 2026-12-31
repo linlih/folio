@@ -101,7 +101,7 @@ function Section({
           <span>{title}</span>
           {folded && count > 0 && <span className="nav-section-count">{count}</span>}
         </button>
-        {action}
+        {open && action}
       </h2>
       {open && children}
     </section>

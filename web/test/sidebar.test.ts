@@ -93,14 +93,21 @@ describe("sidebar section folding", () => {
 
     const saved = await backend.getLocalSetting<string[]>("sidebar.foldedSections");
     expect(saved).toEqual(["pinned", "topics", "boards", "tags", "recent"]);
+    // Folded Topics keeps its count cleanly without showing + over it.
+    expect(host.querySelector('button[aria-label="New topic"]')).toBeNull();
 
-    // Clicking + on folded Topics unfolds it and opens the topic input.
+    // Expanding Topics reveals the + button and clicking it opens the topic input.
+    await act(async () => {
+      toggle("Topics").click();
+      await flush();
+    });
+    expect(toggle("Topics").getAttribute("aria-expanded")).toBe("true");
     const newTopicBtn = host.querySelector<HTMLButtonElement>('button[aria-label="New topic"]')!;
+    expect(newTopicBtn).not.toBeNull();
     await act(async () => {
       newTopicBtn.click();
       await flush();
     });
-    expect(toggle("Topics").getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelector(".nav-new-topic")).not.toBeNull();
 
     // Re-mounting restores persisted folded sections.
