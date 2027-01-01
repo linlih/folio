@@ -53,7 +53,7 @@
   color: var(--text);
 }
 .library-selection > span { margin-right: auto; }
-.button.danger { color: #b5523f; }
+.button.danger { color: var(--danger); }
 
 .library-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .library-row {
@@ -228,7 +228,7 @@
 .library-crumb-sep { flex: none; color: var(--muted); }
 .library-crumb-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-grouping { flex: none; }
-.topic-confirm { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, #b5523f 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, #b5523f 5%, transparent); }
+.topic-confirm { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: 8px; background: var(--danger-bg); }
 .topic-confirm p { flex: 1; margin: 0; font-size: 13px; color: var(--text); }
 .library-view-sort { display: contents; }
 /* A topic's name, as the button of its menu. */

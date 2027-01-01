@@ -2,8 +2,8 @@
 .mcp { display: grid; gap: 12px; overflow-y: auto; }
 .mcp-switch { display: flex; align-items: center; gap: 8px; color: var(--text); }
 .mcp-state { margin-left: auto; padding: 1px 8px; border-radius: 10px; background: var(--hover); color: var(--secondary); font-size: 12px; }
-.mcp-state.on { background: color-mix(in srgb, #3f9a5b 16%, transparent); color: #3f9a5b; }
-.mcp-error { margin: 0; color: #b5523f; font-size: 13px; }
+.mcp-state.on { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+.mcp-error { margin: 0; color: var(--danger); font-size: 13px; }
 .mcp-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .mcp-field > span { width: 5.5em; flex: none; color: var(--muted); }
 .mcp-field code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px var(--font-mono); color: var(--text); }

@@ -24,7 +24,7 @@
 .update-progress span.unknown { animation: update-pulse 1.2s ease-in-out infinite alternate; }
 @keyframes update-pulse { from { margin-left: 0; } to { margin-left: 70%; } }
 .update-hint { margin: 0; color: var(--secondary); }
-.update-error { margin: 0; color: #b5523f; overflow-wrap: anywhere; }
+.update-error { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
 .update-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* On a phone, above the bottom bar. */
 .shell.phone ~ .update-prompt, .shell.phone .update-prompt { bottom: calc(72px + var(--safe-bottom)); }

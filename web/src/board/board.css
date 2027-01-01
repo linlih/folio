@@ -51,10 +51,10 @@
 .board-card-title > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-card.folded .board-card-title { padding-bottom: 10px; }
 .board-fold { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 4px; color: var(--muted); opacity: 0; transition: opacity 0.12s; }
-.board-card:hover .board-fold, .board-card.folded .board-fold { opacity: 1; }
+.board-card:hover .board-fold, .board-card.folded .board-fold, .board-fold:focus-visible { opacity: 1; }
 .board-fold:hover { background: var(--hover); color: var(--text); }
 .board-card-open { width: 24px; height: 24px; opacity: 0; }
-.board-card:hover .board-card-open { opacity: 1; }
+.board-card:hover .board-card-open, .board-card-open:focus-visible { opacity: 1; }
 .board-card-content { flex: 1; min-height: 0; padding: 0 14px 12px 30px; pointer-events: none; }
 .board-card.fixed .board-card-content { overflow-y: auto; pointer-events: auto; }
 /* Read as it is written: the editor's own font, size and colour (.prose),
@@ -185,7 +185,7 @@
 .board-menu { position: absolute; z-index: 20; min-width: 190px; padding: 4px; }
 .board-menu .popup-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
 .board-menu .popup-item kbd { margin-left: auto; font: 11px var(--font-ui); color: var(--muted); }
-.board-menu .popup-item.danger { color: #b5523f; }
+.board-menu .popup-item.danger { color: var(--danger); }
 .board-menu-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px; }
 .board-chip { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--secondary); }
 .board-chip:hover { color: var(--text); background: var(--hover); }
@@ -216,7 +216,7 @@
 .board-tile { position: relative; }
 .board-tile-preview { flex: 1; border-radius: 6px; background: radial-gradient(circle, color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1.2px) 0 0 / 14px 14px; opacity: 0.8; }
 .board-tile-menu { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; opacity: 0; }
-.board-tile:hover .board-tile-menu, .board-tile-menu[data-popup-open] { opacity: 1; }
+.board-tile:hover .board-tile-menu, .board-tile-menu[data-popup-open], .board-tile-menu:focus-visible { opacity: 1; }
 .board-tile-rename { margin: 48px 12px; width: calc(100% - 24px); }
 
 /* A card's scrollbar shows only while the pointer is on that card. */

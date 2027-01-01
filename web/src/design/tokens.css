@@ -17,6 +17,13 @@
   --popup: var(--paper);
   --shadow: 0 6px 24px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06);
 
+  --danger: #b5523f;
+  --danger-text: #9a4434;
+  --danger-bg: color-mix(in srgb, #c9524a 10%, transparent);
+  --danger-border: color-mix(in srgb, #b5523f 35%, var(--border));
+  --success: #3f9a5b;
+  --warning: #b5762a;
+
   --font-body: "Source Serif 4", "Noto Serif SC", ui-serif, Georgia, "Songti SC", serif;
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -59,6 +66,12 @@
     --ink: #f4f0ea;
     --accent: #8cb4de;
     --shadow: 0 6px 24px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+    --danger: #ef7461;
+    --danger-text: #f5a092;
+    --danger-bg: color-mix(in srgb, #ef7461 15%, transparent);
+    --danger-border: color-mix(in srgb, #ef7461 42%, var(--border));
+    --success: #5fc27d;
+    --warning: #e6ad49;
     color-scheme: dark;
   }
 }
@@ -68,5 +81,11 @@
   --ink: #f4f0ea;
   --accent: #8cb4de;
   --shadow: 0 6px 24px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+  --danger: #ef7461;
+  --danger-text: #f5a092;
+  --danger-bg: color-mix(in srgb, #ef7461 15%, transparent);
+  --danger-border: color-mix(in srgb, #ef7461 42%, var(--border));
+  --success: #5fc27d;
+  --warning: #e6ad49;
   color-scheme: dark;
 }

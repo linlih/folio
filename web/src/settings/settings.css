@@ -39,7 +39,7 @@
 .place-row { flex-wrap: wrap; align-items: flex-start; }
 .place-row .settings-row-label { flex-basis: 100%; }
 .place-path { white-space: normal; overflow-wrap: anywhere; margin-top: 2px; }
-.settings-row-label small.place-warning, .place-confirm .place-warning { color: #b5523f; }
+.settings-row-label small.place-warning, .place-confirm .place-warning { color: var(--danger); }
 .place-actions { max-width: none; flex-wrap: wrap; gap: 8px; }
 .place-confirm { flex-basis: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
 .place-confirm p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }

@@ -6,8 +6,8 @@
 .backup-row .backup-when { flex: 1; }
 .backup-size { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .backup-tag { padding: 1px 6px; border-radius: 4px; background: var(--hover); color: var(--secondary); font-size: 11px; white-space: nowrap; }
-.button.danger { color: #b5523f; }
-.backup-confirm { flex-basis: 100%; padding: 10px 12px; border: 1px solid color-mix(in srgb, #b5523f 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, #b5523f 5%, transparent); }
+.button.danger { color: var(--danger); }
+.backup-confirm { flex-basis: 100%; padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: var(--radius-md); background: var(--danger-bg); }
 .backup-confirm p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--text); }
 .backup-confirm-actions { display: flex; gap: 8px; }
 .backup-confirm-actions input { flex: 1; min-width: 0; font: 13px var(--font-ui); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; outline: none; }

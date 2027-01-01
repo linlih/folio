@@ -73,7 +73,7 @@
 .inbox-pending.saving .inbox-title { color: var(--secondary); }
 .inbox-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-status { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-size: 12.5px; }
-.inbox-pending.failed .inbox-status { color: #b5523f; }
+.inbox-pending.failed .inbox-status { color: var(--danger); }
 .inbox-spinner { flex: none; width: 12px; height: 12px; border: 1.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 /* The card a pending row became, once. */
 .inbox-item.just-saved { animation: folio-flash 1.6s ease-out; }

@@ -79,7 +79,7 @@
 .nav-row-menu { position: absolute; top: 50%; right: 3px; width: 24px; height: 24px; transform: translateY(-50%); opacity: 0; }
 .nav-row:hover .nav-row-menu, .nav-row-menu[data-popup-open], .nav-row-menu:focus-visible { opacity: 1; }
 /* A pinned query's count turns red while some of its tasks are overdue. */
-.nav-item > .nav-count.late { color: #b5523f; }
+.nav-item > .nav-count.late { color: var(--danger); }
 /* Pinned cards are dragged into order (Sidebar PinnedSection): the one
    held follows the pointer, a line shows where it will land. */
 .pin-lifted { z-index: 2; pointer-events: none; }
@@ -98,7 +98,7 @@
 .nav-footer-row { display: flex; align-items: center; gap: 2px; }
 .nav-footer-row > :first-child { flex: 1; min-width: 0; }
 .sync-indicator { flex: none; width: 28px; height: 28px; color: var(--muted); }
-.sync-indicator.error { color: #b5523f; }
+.sync-indicator.error { color: var(--danger); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .show-sidebar { flex: none; width: 28px; height: 28px; margin-right: 4px; align-self: center; }
@@ -271,3 +271,6 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; -webkit-us
 .nav-section-head .icon-button { position: absolute; top: 50%; right: 4px; width: 20px; height: 20px; transform: translateY(-50%); opacity: 0; }
 .nav-section:hover .nav-section-head .icon-button, .nav-section-head .icon-button:focus-visible { opacity: 1; }
 .nav-new-topic { width: 100%; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--paper); color: var(--text); font: 13px var(--font-ui); outline: none; }
+@media (hover: none) {
+  .tab-close { opacity: 0.72; }
+}

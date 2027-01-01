@@ -12,7 +12,7 @@
 
 .task-group { margin-bottom: 24px; }
 .task-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font: 600 13px/1.6 var(--font-ui); color: var(--secondary); }
-.task-group[data-group="overdue"] h2 { color: #b5523f; }
+.task-group[data-group="overdue"] h2 { color: var(--danger); }
 .task-count { font-weight: 400; color: var(--muted); }
 
 .task-list { list-style: none; margin: 0; padding: 0; }
@@ -75,7 +75,7 @@
   background: var(--hover);
   cursor: grab;
 }
-.cal-chip[data-overdue] { color: #b5523f; background: color-mix(in srgb, #c9524a 10%, transparent); }
+.cal-chip[data-overdue] { color: var(--danger); background: var(--danger-bg); }
 .cal-chip[data-closed] { color: var(--muted); text-decoration: line-through; }
 .cal-more { padding: 0 5px; font: 11px/1.4 var(--font-ui); color: var(--muted); }
 .cal-dot { display: none; }
@@ -98,4 +98,4 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-selec
 
 /* Under today's journal. */
 .today-tasks { margin-top: 18px; padding-top: 10px; border-top: 1px dashed var(--border); }
-.today-late { font: 12px/1.6 var(--font-ui); color: #b5523f; }
+.today-late { font: 12px/1.6 var(--font-ui); color: var(--danger); }

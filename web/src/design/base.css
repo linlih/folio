@@ -50,6 +50,8 @@ button {
 .button:hover { background: var(--hover); }
 .button.primary { border-color: transparent; background: var(--accent); color: var(--paper); }
 .button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.button.danger { color: var(--danger); }
+.button.danger:hover { background: var(--danger-bg); border-color: var(--danger-border); }
 
 .icon-button {
   display: inline-grid;
@@ -82,7 +84,7 @@ button {
   outline: none;
 }
 .popup-item[data-highlighted] { background: var(--hover); }
-.popup-item.danger { color: #b5523f; }
+.popup-item.danger { color: var(--danger); }
 .popup-item .check { margin-left: auto; color: var(--accent); }
 .popup-separator { height: 1px; margin: 4px 0; background: var(--border); }
 
