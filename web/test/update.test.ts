@@ -86,10 +86,12 @@ describe("updates", () => {
     vi.spyOn(backend, "downloadUpdate").mockRejectedValue(new Error("the download stopped early"));
     const installer = vi.spyOn(backend, "installUpdate").mockResolvedValue(true);
     const browser = vi.spyOn(backend, "openReleaseDownload").mockResolvedValue();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { useUpdates: fresh } = await vi.importActual<typeof import("../src/update/updates")>("../src/update/updates?android-fails");
     try {
       await fresh.getState().check();
       await fresh.getState().install();
+      expect(warn).toHaveBeenCalledWith("update failed", expect.any(Error));
       expect(fresh.getState()).toMatchObject({ status: "error", apk: null });
       expect(fresh.getState().error).toContain("stopped early");
       expect(installer).not.toHaveBeenCalled();

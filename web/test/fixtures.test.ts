@@ -17,7 +17,7 @@ const t = (text: string, ...marks: { type: string; attrs?: Record<string, unknow
 const item = (type: string, attrs: Record<string, unknown>, ...content: JSONContent[]): JSONContent => ({ type, attrs, content });
 
 describe("fixtures for Rust", () => {
-  it.runIf(process.env.UPDATE_FIXTURES)("journal written in the editor", async () => {
+  it("journal written in the editor", async () => {
     const doc = device(7n);
     initCard(doc, "journal", "", 1_000);
     const { editor } = await bind(doc);
@@ -25,12 +25,13 @@ describe("fixtures for Rust", () => {
       "<ul><li><p>parent <strong>bold</strong></p><ul><li><p>child</p></li></ul></li><li><p>中文条目</p></li></ul>",
     );
     await settle();
-    writeFileSync(resolve(OUT, "journal-from-editor.loro"), doc.export({ mode: "snapshot" }));
-    expect(true).toBe(true);
+    const snapshot = doc.export({ mode: "snapshot" });
+    expect(snapshot.length).toBeGreaterThan(0);
+    if (process.env.UPDATE_FIXTURES) writeFileSync(resolve(OUT, "journal-from-editor.loro"), snapshot);
   });
 
   // Markdown export (crates/folio-io/tests): every kind of content a card holds.
-  it.runIf(process.env.UPDATE_FIXTURES)("card with every kind of content", async () => {
+  it("card with every kind of content", async () => {
     const doc = device(8n);
     initCard(doc, "note", "Rich", 1_000);
     const { editor } = await bind(doc);
@@ -57,12 +58,13 @@ describe("fixtures for Rust", () => {
       ],
     });
     await settle();
-    writeFileSync(resolve(IO_OUT, "card-rich.loro"), doc.export({ mode: "snapshot" }));
-    expect(true).toBe(true);
+    const snapshot = doc.export({ mode: "snapshot" });
+    expect(snapshot.length).toBeGreaterThan(0);
+    if (process.env.UPDATE_FIXTURES) writeFileSync(resolve(IO_OUT, "card-rich.loro"), snapshot);
   });
   // Tables (crates/folio-io and folio-core tests): at the top level, with a
   // link, marks, a `|` and two lines in a cell; and under an outline item.
-  it.runIf(process.env.UPDATE_FIXTURES)("card with tables", async () => {
+  it("card with tables", async () => {
     const doc = device(9n);
     initCard(doc, "note", "Tables", 1_000);
     const { editor } = await bind(doc);
@@ -84,7 +86,8 @@ describe("fixtures for Rust", () => {
       ],
     });
     await settle();
-    writeFileSync(resolve(IO_OUT, "card-table.loro"), doc.export({ mode: "snapshot" }));
-    expect(true).toBe(true);
+    const snapshot = doc.export({ mode: "snapshot" });
+    expect(snapshot.length).toBeGreaterThan(0);
+    if (process.env.UPDATE_FIXTURES) writeFileSync(resolve(IO_OUT, "card-table.loro"), snapshot);
   });
 });
