@@ -164,7 +164,7 @@ fn walk(nodes: &[LoroValue], parent: Option<&str>, out: &mut Extract) {
             let mut nested = Vec::new();
             for child in children(node) {
                 let n = name(&child);
-                if LISTS.contains(&n) || n == "table" {
+                if LISTS.contains(&n) || n == "table" || n == "callout" {
                     nested.push(child);
                 } else if is_textblock(n) || n == "blockquote" {
                     let t = inline_text(&child, &bid, out);
@@ -188,7 +188,7 @@ fn walk(nodes: &[LoroValue], parent: Option<&str>, out: &mut Extract) {
                 out.blocks.push(Block { bid, parent: parent.map(str::to_owned), ord, kind: kind.to_owned(), text, task: None });
                 ord += 1;
             }
-        } else if kind == "blockquote" {
+        } else if kind == "blockquote" || kind == "callout" {
             walk(&children(node), parent, out);
         } else if kind == "table" {
             // One block: its cells' text, `|` between cells and a line per
@@ -349,5 +349,35 @@ mod tests {
         doc.commit();
         let refs = extract(&doc).assets;
         assert_eq!(refs, vec![AssetRef { sha256: a, mime: Some("image/png".into()) }, AssetRef { sha256: b, mime: None }]);
+    }
+
+    #[test]
+    fn callout_blocks_index_like_containers() {
+        let doc = LoroDoc::new();
+        init_card(&doc, CardKind::Note, "", 1).unwrap();
+        let c1 = add_block(&doc, None, "callout", &[("bid", LoroValue::from("c1")), ("tone", LoroValue::from("tip"))]).unwrap();
+        let p1 = add_block(&doc, Some(c1), "paragraph", &[("bid", LoroValue::from("p1"))]).unwrap();
+        push_text(&doc, p1, "tip ").unwrap();
+        push_inline(&doc, p1, "tag", &[("name", "design")]).unwrap();
+        let list = add_block(&doc, None, "bulletList", &[]).unwrap();
+        let item = add_block(&doc, Some(list), "listItem", &[("bid", LoroValue::from("i1"))]).unwrap();
+        let line = add_block(&doc, Some(item), "paragraph", &[("bid", LoroValue::from("ip"))]).unwrap();
+        push_text(&doc, line, "item").unwrap();
+        let c2 = add_block(&doc, Some(item), "callout", &[("bid", LoroValue::from("c2")), ("tone", LoroValue::from("warn"))]).unwrap();
+        let p2 = add_block(&doc, Some(c2), "paragraph", &[("bid", LoroValue::from("p2"))]).unwrap();
+        push_text(&doc, p2, "inside item").unwrap();
+        doc.commit();
+
+        let x = extract(&doc);
+        let blocks: Vec<_> = x.blocks.iter().map(|b| (b.bid.as_str(), b.parent.as_deref(), b.text.as_str())).collect();
+        assert_eq!(
+            blocks,
+            vec![
+                ("p1", None, "tip #design"),
+                ("i1", None, "item"),
+                ("p2", Some("i1"), "inside item"),
+            ]
+        );
+        assert_eq!(x.tags, vec![("p1".to_owned(), "design".to_owned())]);
     }
 }

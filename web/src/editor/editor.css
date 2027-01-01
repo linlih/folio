@@ -63,7 +63,7 @@
   border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
   color: var(--secondary); font: 12px var(--font-ui); cursor: pointer;
 }
-.diagram-delete:hover { color: #b5523f; border-color: currentColor; }
+.diagram-delete:hover { color: var(--danger); border-color: currentColor; }
 /* An outline row's empty line above its diagram (codeBlock.ts). */
 .card-body .line-above-diagram { display: none; }
 /* Pele's colours from the app's, so a diagram follows light and dark. */
@@ -79,7 +79,7 @@
   --pele-font: var(--font-ui);
   --pele-radius: var(--radius);
 }
-.diagram-error { margin: 0; font: 12px/1.5 var(--font-mono); color: #b5523f; white-space: pre-wrap; }
+.diagram-error { margin: 0; font: 12px/1.5 var(--font-mono); color: var(--danger); white-space: pre-wrap; }
 /* Highlighting colours: one set per theme, from the palette's tones. */
 :root {
   --code-keyword: #8a3ab9;
@@ -243,8 +243,8 @@
 .status-todo { color: color-mix(in srgb, var(--ink) 62%, var(--paper)); }
 .status-doing { color: #c9930a; }
 .status-review { color: #3b74c9; }
-.status-done { color: #3f9a5b; }
-.status-canceled { color: #c9524a; }
+.status-done { color: var(--success); }
+.status-canceled { color: var(--danger); }
 /* Done and canceled: the line greys out and is struck through. (The gutter
    widget comes first in the content box, hence first-of-type.) */
 .card-body li[data-checked="true"] > div > :is(p, h1, h2, h3, h4, h5, h6):first-of-type,
@@ -256,7 +256,7 @@
 .priority-low { color: color-mix(in srgb, var(--ink) 50%, var(--paper)); }
 .priority-medium { color: #c9930a; }
 .priority-high { color: #d9762b; }
-.priority-urgent { color: #c9524a; }
+.priority-urgent { color: var(--danger); }
 .ol-date {
   display: inline-block;
   margin-left: 0.5em;
@@ -268,7 +268,7 @@
   background: var(--hover);
   user-select: none;
 }
-.ol-date.deadline { color: #b5523f; background: color-mix(in srgb, #c9524a 10%, transparent); }
+.ol-date.deadline { color: var(--danger); background: var(--danger-bg); }
 
 /* A block shown as a quote (Logseq's display type). */
 .card-body li[data-display="quote"] > :is(p, h1, h2, h3, h4, h5, h6):first-of-type,
@@ -549,7 +549,7 @@ li.dragging { opacity: 0.4; }
   color: var(--secondary);
 }
 .table-bar-button:hover { background: var(--hover); color: var(--text); }
-.table-bar-button.danger:hover { color: #c9524a; }
+.table-bar-button.danger:hover { color: var(--danger); }
 .table-bar-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--border); }
 .table-add {
   position: fixed;
@@ -679,3 +679,50 @@ li.dragging { opacity: 0.4; }
 .link-bubble-form input:focus { border-color: var(--accent); }
 .link-bubble-form-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .link-bubble-form-actions .button { height: 26px; padding: 0 10px; font-size: 12.5px; }
+
+/* ---- Callout blocks (editor/callout.ts) ---- */
+.card-body .callout,
+.board-card-body .callout {
+  position: relative;
+  display: block;
+  margin: 0.45em 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--callout-accent, var(--accent));
+  border-radius: var(--radius);
+  background: var(--callout-bg, color-mix(in srgb, var(--accent) 7%, transparent));
+  --callout-accent: var(--accent);
+  --callout-bg: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.card-body .callout:has(> .callout-badge) { padding-left: 40px; }
+.callout[data-tone="tip"] {
+  --callout-accent: var(--success);
+  --callout-bg: color-mix(in srgb, var(--success) 9%, transparent);
+}
+.callout[data-tone="warn"] {
+  --callout-accent: var(--warning);
+  --callout-bg: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.callout[data-tone="danger"] {
+  --callout-accent: var(--danger);
+  --callout-bg: var(--danger-bg);
+}
+.callout-badge {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: calc(var(--lh, 1.6) * 1em);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--callout-accent);
+  cursor: pointer;
+}
+.callout-badge:hover { background: color-mix(in srgb, var(--callout-accent) 14%, transparent); }
+.callout > :first-child { margin-top: 0; }
+.callout > :last-child { margin-bottom: 0; }
+.callout.ProseMirror-selectednode { outline: 2px solid var(--callout-accent); outline-offset: 1px; }

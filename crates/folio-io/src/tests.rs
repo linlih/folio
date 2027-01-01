@@ -152,3 +152,24 @@ fn tables_as_github_tables() {
         "Before\n\n| Name | **Note** |\n| --- | --- |\n| [[Other card]] | a\\|b<br>second line |\n| #x |  |\n\n- item\n\n  | k | v |\n  | --- | --- |\n  | 1 | 2 |\n"
     );
 }
+
+#[test]
+fn callouts_export_as_obsidian_quotes() {
+    use folio_core::body::{add_block, push_text};
+    use loro::LoroValue;
+    let doc = LoroDoc::new();
+    init_card(&doc, CardKind::Note, "Callouts", 1).unwrap();
+    for (tone, label, text) in [
+        ("info", "NOTE", "info line"),
+        ("tip", "TIP", "tip line"),
+        ("warn", "WARNING", "warn line"),
+        ("danger", "CAUTION", "danger line"),
+    ] {
+        let c = add_block(&doc, None, "callout", &[("tone", LoroValue::from(tone))]).unwrap();
+        let p = add_block(&doc, Some(c), "paragraph", &[]).unwrap();
+        push_text(&doc, p, text).unwrap();
+        doc.commit();
+        let md = body_markdown(&doc, &Links::STORED);
+        assert!(md.contains(&format!("> [!{label}]\n> {text}")), "{md}");
+    }
+}

@@ -80,14 +80,14 @@ function walk(nodes: Json[], parent: string | null, out: IndexExtract) {
   for (const n of nodes) {
     if (typeof n === "string") continue;
     const kind = n.nodeName ?? "";
-    if (LISTS.has(kind) || kind === "blockquote") walk(kids(n), parent, out);
+    if (LISTS.has(kind) || kind === "blockquote" || kind === "callout") walk(kids(n), parent, out);
     else if (ITEMS.has(kind)) {
       const bid = attr(n, "bid");
       const texts: string[] = [];
       const nested: Json[] = [];
       for (const c of kids(n)) {
         if (typeof c === "string") continue;
-        if (LISTS.has(c.nodeName ?? "") || c.nodeName === "table") nested.push(c);
+        if (LISTS.has(c.nodeName ?? "") || c.nodeName === "table" || c.nodeName === "callout") nested.push(c);
         else if (TEXTBLOCKS.has(c.nodeName ?? "") || c.nodeName === "blockquote") {
           const t = inline(c, bid, out);
           if (t) texts.push(t);

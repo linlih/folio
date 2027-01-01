@@ -337,7 +337,7 @@ fn is_blank(value: &LoroValue) -> bool {
                 Some(LoroValue::String(n)) => n.to_string(),
                 _ => String::new(),
             };
-            let structural = TEXTBLOCKS.contains(&name.as_str()) || ["bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote"].contains(&name.as_str());
+            let structural = TEXTBLOCKS.contains(&name.as_str()) || ["bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote", "callout"].contains(&name.as_str());
             structural && m.get(CHILDREN).is_none_or(is_blank)
         }
         _ => true,

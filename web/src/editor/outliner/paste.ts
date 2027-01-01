@@ -128,6 +128,7 @@ export function sliceToItems(schema: Schema, slice: Slice): PMNode[] | null {
     if (isList(n)) return void n.forEach(toItem);
     if (n.type.name === "paragraph" || n.type.name === "heading") return void out.push(schema.nodes.listItem.create(null, n));
     if (n.type.name === "blockquote") return void n.forEach(toItem);
+    if (n.type.name === "callout") return void out.push(schema.nodes.listItem.create(null, [schema.nodes.paragraph.create(), n]));
     out.push(schema.nodes.listItem.create(null, [schema.nodes.paragraph.create(), n]));
   };
   blocks.forEach(toItem);

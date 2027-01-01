@@ -309,6 +309,21 @@ fn blocks(tree: &LoroTree, nodes: &[Block], links: &Links, out: &mut Vec<String>
                 let quoted: Vec<String> = inner.join("\n\n").lines().map(|l| if l.is_empty() { ">".to_owned() } else { format!("> {l}") }).collect();
                 out.push(quoted.join("\n"));
             }
+            "callout" => {
+                let kind = match attr_str(node, "tone").as_deref() {
+                    Some("tip") => "TIP",
+                    Some("warn") => "WARNING",
+                    Some("danger") => "CAUTION",
+                    _ => "NOTE",
+                };
+                let mut inner = Vec::new();
+                blocks(tree, &block_children(tree, Some(*id)), links, &mut inner);
+                let mut quoted = vec![format!("> [!{kind}]")];
+                for line in inner.join("\n\n").lines() {
+                    quoted.push(if line.is_empty() { ">".to_owned() } else { format!("> {line}") });
+                }
+                out.push(quoted.join("\n"));
+            }
             "horizontalRule" => out.push("---".to_owned()),
             "image" => out.push(image(node, links)),
             "file" => out.push(file(node, links)),

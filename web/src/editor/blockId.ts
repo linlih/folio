@@ -10,6 +10,7 @@ export const BLOCK_TYPES = [
   "heading",
   "codeBlock",
   "blockquote",
+  "callout",
   "listItem",
   "taskItem",
   "horizontalRule",

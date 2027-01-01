@@ -233,6 +233,7 @@
     "code": "代码块",
     "diagram": "图表（Mermaid）",
     "quote": "引用块",
+    "callout": "高亮块",
     "math": "数学块",
     "mathEdit": "公式（LaTeX），⌘↩ 确定",
     "text": "正文",
@@ -1704,5 +1705,15 @@
   "print": {
     "export": "导出为 PDF…",
     "saved": "已保存到 {{path}}"
+  },
+  "callout": {
+    "tones": {
+      "info": "提示",
+      "tip": "技巧",
+      "warn": "注意",
+      "danger": "警示"
+    },
+    "cycleTone": "高亮块类型：{{tone}}",
+    "switchHint": "点击切换类型"
   }
 }

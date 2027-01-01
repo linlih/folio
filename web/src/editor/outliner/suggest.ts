@@ -4,6 +4,7 @@
 
 import { insertTemplate, useTemplates } from "../../card/templates";
 import { useShell } from "../../shell/tabs";
+import { insertCallout } from "../callout";
 import { insertNewTable } from "../table";
 import { DIAGRAM, DIAGRAM_START } from "../codeBlock";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
@@ -249,6 +250,7 @@ const ICON = {
   code: svg(`<path d="M7.5 6L4 10l3.5 4M12.5 6L16 10l-3.5 4"/>`),
   table: svg(`<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 4v12"/>`),
   quote: svg(`<path d="M5 6h4v4c0 2-1 3-3 4M11 6h4v4c0 2-1 3-3 4"/>`),
+  callout: svg(`<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M10 8v4M10 6h.01"/>`),
   math: svg(`<path d="M15 5H6l4 5-4 5h9"/>`),
   diagram: svg(`<rect x="3" y="3.5" width="5" height="4" rx="1"/><rect x="12" y="3.5" width="5" height="4" rx="1"/><rect x="7.5" y="12.5" width="5" height="4" rx="1"/><path d="M8 5.5h4M5.5 7.5v2.5h4.5v2.5"/>`),
   text: svg(`<path d="M5 5h10M10 5v10"/>`),
@@ -349,6 +351,12 @@ function slashChoices(): Choice[] {
         }
         tr.setNodeAttribute(item.pos, "display", item.node.attrs.display === "quote" ? null : "quote");
         editor.view.dispatch(tr);
+      },
+    },
+    {
+      id: "callout", group: g("format"), label: t("slash.callout"), hint: "[!]", icon: ICON.callout, keywords: "callout note tip warn danger highlight gaoliang tishi",
+      run: (editor, range) => {
+        editor.view.dispatch(insertCallout(clear(editor, range), "info").scrollIntoView());
       },
     },
     {

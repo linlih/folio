@@ -233,6 +233,7 @@
     "code": "Code block",
     "diagram": "Diagram (Mermaid)",
     "quote": "Quote",
+    "callout": "Callout",
     "math": "Math block",
     "mathEdit": "Formula (LaTeX), ⌘↩ to confirm",
     "text": "Normal text",
@@ -1704,5 +1705,15 @@
   "print": {
     "export": "Export as PDF…",
     "saved": "Saved to {{path}}"
+  },
+  "callout": {
+    "tones": {
+      "info": "Note",
+      "tip": "Tip",
+      "warn": "Warning",
+      "danger": "Caution"
+    },
+    "cycleTone": "Callout type: {{tone}}",
+    "switchHint": "Click to change callout type"
   }
 }

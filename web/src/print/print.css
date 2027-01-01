@@ -19,6 +19,9 @@
     --border: color-mix(in srgb, var(--ink) 11%, var(--paper));
     --hover: transparent;
     --selected: transparent;
+    --danger: #b5523f;
+    --success: #3f9a5b;
+    --warning: #b5762a;
     color-scheme: light;
     color: var(--text);
     background: #fff;
@@ -27,7 +30,7 @@
   }
   #print-root .page { max-width: none; margin: 0; padding: 0; }
   #print-root .print-title { margin: 0 0 14pt; font: var(--page-title-weight) 22pt / var(--page-title-leading) var(--font-body); color: var(--text); }
-  #print-root img, #print-root figure, #print-root pre, #print-root table, #print-root blockquote { break-inside: avoid; }
+  #print-root img, #print-root figure, #print-root pre, #print-root table, #print-root blockquote, #print-root .callout { break-inside: avoid; }
   #print-root h1, #print-root h2, #print-root h3 { break-after: avoid; }
   #print-root .journal-static:hover { background: none; }
   /* Room kept for writing on screen, and its prompts, are not printed. */

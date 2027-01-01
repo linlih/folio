@@ -5,6 +5,7 @@ import { FolioBlockquote, FolioBold, FolioHorizontalRule, FolioInlineMath, Folio
 import StarterKit from "@tiptap/starter-kit";
 import { CardImage, FileBlock, FileInput } from "./assets";
 import { BlockId, type RemoteTxPredicate } from "./blockId";
+import { Callout } from "./callout";
 import { CardLink } from "./cardLink";
 import { CodeBlock, CodeBlockKeys, DiagramEditing } from "./codeBlock";
 import { BlockRef } from "./refs";
@@ -91,6 +92,7 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
     FolioItalic,
     FolioStrike,
     FolioBlockquote,
+    Callout,
     FolioHorizontalRule,
     BlockMath.configure({ katexOptions: { throwOnError: false } }),
     FolioInlineMath.configure({ katexOptions: { throwOnError: false } }),
