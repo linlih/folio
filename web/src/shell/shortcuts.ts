@@ -54,6 +54,8 @@ export const togglePanel = () => {
 
 /** The assistant: ⌘J. */
 export const CHAT_COMBO = "Mod+J";
+export const FIND_COMBO = "Mod+F";
+export const REPLACE_COMBO = isMac ? "Alt+Mod+F" : "Mod+H";
 export const BACK_COMBO = "Mod+[";
 export const FORWARD_COMBO = "Mod+]";
 
@@ -183,6 +185,8 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ["((", "blockRef"],
       ["Mod+C", "copyRef"],
       ["Mod+Shift+V", "pastePlain"],
+      [FIND_COMBO, "findInCard"],
+      [REPLACE_COMBO, "replaceInCard"],
       ["Mod+Z", "undo"],
       ["Mod+Shift+Z", "redo"],
     ],

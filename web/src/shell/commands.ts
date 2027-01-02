@@ -6,8 +6,9 @@ import { applyTheme, THEME_SETTING, type Theme } from "../design/theme";
 import i18n from "../i18n";
 import { backend } from "../platform";
 import { filterNames } from "../search/pinyin";
-import { CHAT_COMBO, newCard, PANEL_COMBO, SIDEBAR_COMBO, toggleChat, togglePanel, toggleSidebar } from "./shortcuts";
-import { useShell, type SettingsSection } from "./tabs";
+import { CHAT_COMBO, FIND_COMBO, newCard, PANEL_COMBO, REPLACE_COMBO, SIDEBAR_COMBO, toggleChat, togglePanel, toggleSidebar } from "./shortcuts";
+import { focusedPane, useShell, type SettingsSection } from "./tabs";
+import { openCardFind } from "../card/find";
 import { newBoard } from "../docs/topics";
 
 export interface Command {
@@ -35,6 +36,26 @@ const report = (f: () => Promise<unknown>, done: string) => async () => {
 
 export const COMMANDS: Command[] = [
   { id: "newCard", label: "newCard", combo: "Mod+N", run: () => newCard() },
+  {
+    id: "findInCard",
+    label: "findInCard",
+    combo: FIND_COMBO,
+    run: () => {
+      const pane = focusedPane(shell());
+      const tab = pane.tabs.find((t) => t.key === pane.active);
+      if (tab?.target.kind === "card") openCardFind(pane.id, tab.target.cardId, false);
+    },
+  },
+  {
+    id: "replaceInCard",
+    label: "replaceInCard",
+    combo: REPLACE_COMBO,
+    run: () => {
+      const pane = focusedPane(shell());
+      const tab = pane.tabs.find((t) => t.key === pane.active);
+      if (tab?.target.kind === "card") openCardFind(pane.id, tab.target.cardId, true);
+    },
+  },
   { id: "journal", label: "journal", combo: "Mod+Shift+J", run: () => shell().open({ kind: "journal" }) },
   { id: "library", label: "library", combo: "Mod+Shift+L", run: () => shell().open({ kind: "library" }) },
   { id: "trash", label: "trash", run: () => shell().open({ kind: "trash" }) },

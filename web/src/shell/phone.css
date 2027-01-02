@@ -10,7 +10,9 @@
 .phone-top { display: flex; align-items: center; gap: 4px; flex: none; min-height: 44px; padding: 0 6px; border-bottom: 1px solid transparent; transition: border-color 0.15s; }
 .pane.scrolled > .phone-top { border-bottom-color: var(--border); }
 .phone-top .icon-button { width: 40px; height: 40px; }
-.phone-top > .icon-button:last-child { margin-left: auto; }
+.phone-top > .icon-button:last-child,
+.phone-top > .phone-top-actions { margin-left: auto; }
+.phone-top-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 /* The bar above already sets the page off from the screen's top: the
    page's title follows it closely, not after a second gap. */
 .shell.phone .page { padding-top: 6px; }

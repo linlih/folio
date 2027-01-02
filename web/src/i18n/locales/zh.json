@@ -100,6 +100,22 @@
     "links": "链接卡片",
     "files": "图片和附件"
   },
+  "find": {
+    "menu": "查找与替换",
+    "region": "卡片内查找与替换",
+    "findPlaceholder": "在当前卡片中查找…",
+    "replacePlaceholder": "替换为…",
+    "toggleReplace": "展开或收起替换",
+    "matchCase": "区分大小写",
+    "prev": "上一个匹配",
+    "next": "下一个匹配",
+    "close": "关闭查找栏",
+    "noResults": "无结果",
+    "replace": "替换",
+    "replaceAll": "全部替换",
+    "replacedCount_one": "已替换 {{count}} 处",
+    "replacedCount_other": "已替换 {{count}} 处"
+  },
   "journal": {
     "placeholder": "记下今天的事…",
     "today": "今天",
@@ -479,6 +495,8 @@
     "blockRef": "引用块",
     "copyRef": "复制块引用（未选中文字时）",
     "pastePlain": "粘贴为纯文本",
+    "findInCard": "卡片内查找",
+    "replaceInCard": "卡片内替换",
     "undo": "撤销",
     "redo": "重做",
     "sidebar": "显示 / 隐藏侧栏",
@@ -764,6 +782,8 @@
   },
   "commands": {
     "newCard": "新建卡片",
+    "findInCard": "卡片内查找",
+    "replaceInCard": "卡片内替换",
     "journal": "打开日记",
     "library": "打开卡片库",
     "trash": "打开回收站",

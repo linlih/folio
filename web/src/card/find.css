@@ -1,0 +1,182 @@
+/* Floating in-card find & replace bar (card/FindReplaceBar.tsx).
+ * Occupies a slim sticky header slot above the title when open so it never
+ * covers the card title or "⋯" menu, while staying pinned during scroll. */
+
+.find-bar-dock {
+  position: sticky;
+  top: 8px;
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  margin: -24px 0 12px;
+  pointer-events: none;
+}
+
+.find-bar {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(408px, 100%);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popup);
+  box-shadow: var(--shadow);
+  font: 13px/1.4 var(--font-ui);
+}
+
+.find-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.find-bar-row.replace {
+  padding-left: 28px;
+}
+
+.find-toggle-replace {
+  flex: none;
+  width: 24px;
+  height: 28px;
+}
+
+.find-toggle-replace svg {
+  transition: transform 0.12s;
+}
+
+.find-toggle-replace[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.find-input-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+}
+
+.find-input-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.find-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: 13px/1.4 var(--font-ui);
+}
+
+.find-input-wrap input::placeholder {
+  color: var(--muted);
+}
+
+.find-case {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--muted);
+  font: 600 11.5px/1 var(--font-ui);
+}
+
+.find-case:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.find-case[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.find-count {
+  flex: none;
+  padding: 0 4px;
+  color: var(--muted);
+  font: 12px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-count.empty {
+  color: var(--danger-text);
+}
+
+.find-nav-btn {
+  flex: none;
+  width: 26px;
+  height: 28px;
+}
+
+.find-replace-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 var(--font-ui);
+  outline: none;
+}
+
+.find-replace-input:focus {
+  border-color: var(--accent);
+}
+
+.find-replace-input::placeholder {
+  color: var(--muted);
+}
+
+.find-act-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.find-act-btn:disabled {
+  opacity: 0.4;
+}
+
+.shell.phone .find-bar-dock {
+  top: 4px;
+  margin: 2px 0 10px;
+}
+
+.shell.phone .find-bar {
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .find-bar-row.replace {
+    flex-wrap: wrap;
+    padding-left: 0;
+  }
+  .find-replace-input {
+    flex: 1 1 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-toggle-replace svg {
+    transition: none;
+  }
+}

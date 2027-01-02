@@ -726,3 +726,13 @@ li.dragging { opacity: 0.4; }
 .callout > :first-child { margin-top: 0; }
 .callout > :last-child { margin-bottom: 0; }
 .callout.ProseMirror-selectednode { outline: 2px solid var(--callout-accent); outline-offset: 1px; }
+
+/* ---- In-card find & replace highlights (editor/findReplace.ts) ---- */
+.folio-find-match {
+  background: color-mix(in srgb, var(--warning) 28%, transparent);
+  border-radius: 2px;
+}
+.folio-find-match.active {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}

@@ -1,5 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { MoreHorizontal, Trash2 } from "lucide-react";
+import { openCardFind, onCardFind, matchCardFindShortcut } from "./find";
+import { FindReplaceBar } from "./FindReplaceBar";
+import { selectedFindSeed } from "../editor/findReplace";
 import { isPinned, setPin, usePins } from "./pins";
 import { cardsChanged, moveToTrash } from "./actions";
 import { isTemplate, markTemplate, useTemplates } from "./templates";
@@ -68,6 +71,7 @@ export function CardMenu({
   title,
   trashed = false,
   onToc,
+  onFind,
   facts,
   onStats,
 }: {
@@ -75,6 +79,7 @@ export function CardMenu({
   title: string;
   trashed?: boolean;
   onToc?: () => void;
+  onFind?: () => void;
   facts: BodyFacts | null;
   onStats?: () => void;
 }) {
@@ -100,11 +105,18 @@ export function CardMenu({
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={4}>
           <Menu.Popup className="popup">
-            {onToc && (
+            {(onToc || onFind) && (
               <>
-                <Menu.Item className="popup-item" onClick={onToc}>
-                  {t("panel.outline")}
-                </Menu.Item>
+                {onToc && (
+                  <Menu.Item className="popup-item" onClick={onToc}>
+                    {t("panel.outline")}
+                  </Menu.Item>
+                )}
+                {onFind && (
+                  <Menu.Item className="popup-item" onClick={onFind}>
+                    {t("find.menu")}
+                  </Menu.Item>
+                )}
                 <Menu.Separator className="popup-separator" />
               </>
             )}
@@ -211,6 +223,12 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
   const headings: Heading[] = facts?.headings ?? [];
   const selection = useSelectionStats(phone ? null : editorInst);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const findOpenRef = useRef(false);
+  findOpenRef.current = findOpen;
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [findSeed, setFindSeed] = useState<{ text: string; seq: number } | null>(null);
+  const findSeq = useRef(0);
   const [tocLayout, setTocLayout] = useState({ dockedInFlow: false, narrowPad: false });
   const onTocLayout = useCallback((next: { dockedInFlow: boolean; narrowPad: boolean }) => {
     setTocLayout((prev) => (prev.dockedInFlow === next.dockedInFlow && prev.narrowPad === next.narrowPad ? prev : next));
@@ -230,6 +248,45 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
   useEffect(() => onReveal(pane, cardId, (at) => editor.current && revealIn(editor.current.view, at)), [pane, cardId]);
   // Which heading is being read, for the table of contents.
   useHeadingTracker(pane, cardId, view, root, active);
+
+  const openFind = useCallback((withReplace: boolean) => {
+    let seed = "";
+    const titleEl = titleRef.current;
+    if (titleEl && document.activeElement === titleEl && titleEl.selectionStart !== titleEl.selectionEnd) {
+      const slice = titleEl.value.slice(titleEl.selectionStart, titleEl.selectionEnd);
+      if (slice && slice.length <= 120 && !slice.includes("\n")) seed = slice;
+    } else {
+      seed = selectedFindSeed(editor.current);
+    }
+    findSeq.current += 1;
+    setFindSeed({ text: seed, seq: findSeq.current });
+    const wasOpen = findOpenRef.current;
+    setFindOpen(true);
+    if (withReplace) setReplaceOpen(true);
+    else if (!wasOpen) setReplaceOpen(false);
+  }, []);
+
+  useEffect(() => onCardFind(pane, cardId, openFind), [pane, cardId, openFind]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const kind = matchCardFindShortcut(e);
+      if (!kind) return;
+      const shell = useShell.getState();
+      if (shell.focused !== pane || shell.dialog || shell.searchOpen) return;
+      const target = e.target;
+      const paneEl = root.current?.closest(".pane");
+      if (target instanceof HTMLElement && target !== document.body && target !== document.documentElement) {
+        if (!paneEl || !paneEl.contains(target)) return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      openFind(kind === "replace");
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [active, pane, openFind]);
 
   const toTitle = () => {
     const el = titleRef.current;
@@ -324,6 +381,17 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
     >
       {showLeftToc && <CardToc cardId={cardId} title={title} pane={pane} headings={headings} onLayoutChange={onTocLayout} />}
       <div className="page card-page" ref={root}>
+        <FindReplaceBar
+          editor={editorInst}
+          open={findOpen}
+          replaceOpen={replaceOpen}
+          seedQuery={findSeed}
+          onToggleReplace={setReplaceOpen}
+          onClose={() => {
+            setFindOpen(false);
+            setReplaceOpen(false);
+          }}
+        />
         {/* Still open, but in the trash: say so, and how to get it back. It
             is not in the library, search or pinned cards until then. */}
         {handle && trashed && (
@@ -353,6 +421,7 @@ export function CardView({ cardId, pane, active = true }: { cardId: string; pane
               title={title}
               trashed={trashed}
               onToc={tocOffered ? () => setTocSheet(tocKey) : undefined}
+              onFind={() => openCardFind(pane, cardId, true)}
               facts={facts}
               onStats={() => setStatsOpen(true)}
             />

@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronsDownUp, Hash, ImagePlus, IndentDecrease, IndentIncrease, Keyboard, LayoutDashboard, LibraryBig, Redo2, Search, Settings, Slash, Sparkles, SquareCheck, SquarePen, TableOfContents, Undo2, Inbox } from "lucide-react";
 import { setTocSheet, tocSlot, useTocOffered } from "../card/tocState";
+import { openCardFind } from "../card/find";
 import { useInboxCount } from "../inbox/clip";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -93,6 +94,7 @@ export function PhoneTopBar({ pane }: { pane: Pane }) {
   // on the page, leads up (library/TopicGrid.tsx).
   const root = isRoot(tab.target.kind);
   const showBack = !root || (linkedHere && !!backItem);
+  const cardId = tab.target.kind === "card" ? tab.target.cardId : null;
   const back = () => goBackFrom(pane);
   return (
     <header className={`phone-top${root && !showBack ? " root" : ""}`}>
@@ -103,7 +105,19 @@ export function PhoneTopBar({ pane }: { pane: Pane }) {
       )}
       {/* A whiteboard and a topic show their own names, on the page. */}
       <span className="phone-title">{root || tab.target.kind === "board" ? "" : label(tab)}</span>
-      {tab.target.kind === "card" && <TocButton pane={pane.id} cardId={tab.target.cardId} />}
+      {cardId && (
+        <div className="phone-top-actions">
+          <TocButton pane={pane.id} cardId={cardId} />
+          <button
+            className="icon-button phone-find"
+            aria-label={t("find.menu")}
+            title={t("find.menu")}
+            onClick={() => openCardFind(pane.id, cardId, false)}
+          >
+            <Search size={18} />
+          </button>
+        </div>
+      )}
       {root && (
         <button className="icon-button" aria-label={t("ai.open")} title={t("ai.open")} onClick={() => useShell.getState().setChatOpen(true)}>
           <Sparkles size={18} />

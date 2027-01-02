@@ -100,6 +100,22 @@
     "links": "Links",
     "files": "Images & files"
   },
+  "find": {
+    "menu": "Find & replace",
+    "region": "Find and replace in card",
+    "findPlaceholder": "Find in card…",
+    "replacePlaceholder": "Replace with…",
+    "toggleReplace": "Toggle replace",
+    "matchCase": "Match case",
+    "prev": "Previous match",
+    "next": "Next match",
+    "close": "Close find bar",
+    "noResults": "No results",
+    "replace": "Replace",
+    "replaceAll": "Replace all",
+    "replacedCount_one": "Replaced {{count}} match",
+    "replacedCount_other": "Replaced {{count}} matches"
+  },
   "journal": {
     "placeholder": "Write about today…",
     "today": "Today",
@@ -479,6 +495,8 @@
     "blockRef": "Reference a block",
     "copyRef": "Copy block reference (no selection)",
     "pastePlain": "Paste as plain text",
+    "findInCard": "Find in card",
+    "replaceInCard": "Find & replace in card",
     "undo": "Undo",
     "redo": "Redo",
     "sidebar": "Show / hide sidebar",
@@ -764,6 +782,8 @@
   },
   "commands": {
     "newCard": "New card",
+    "findInCard": "Find in card",
+    "replaceInCard": "Find & replace in card",
     "journal": "Open journal",
     "library": "Open card library",
     "trash": "Open trash",

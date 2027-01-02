@@ -24,6 +24,7 @@ import { LinkTitlePaste } from "./linkPaste";
 import { Suggestions } from "./outliner/suggest";
 import { OutlineTasks } from "./outliner/tasks";
 import { DomSelection } from "./domSelection";
+import { FindReplace } from "./findReplace";
 import { PasteIds } from "./pasteIds";
 import { TableKeys, TableNodes } from "./table";
 
@@ -120,6 +121,7 @@ export function baseExtensions(isRemote: RemoteTxPredicate, placeholder = "", mo
     QueryNode,
     Tag,
     RevealBlock,
+    FindReplace,
     BlockId(isRemote),
     PasteIds,
     DomSelection,
